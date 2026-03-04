@@ -1,0 +1,22 @@
+# Placeholder Postfix configuration for the MVP scaffold.
+# The inbound delivery path will be replaced by the worker-owned ingest flow
+# during the inbound delivery milestone.
+
+compatibility_level = 2
+queue_directory = /var/spool/postfix
+command_directory = /usr/sbin
+daemon_directory = /usr/lib/postfix/sbin
+data_directory = /var/lib/postfix
+mail_owner = postfix
+smtpd_banner = $myhostname ESMTP
+myhostname = mail.rcmail.local
+mydomain = rcmail.local
+myorigin = $mydomain
+inet_interfaces = all
+inet_protocols = ipv4
+mydestination = $myhostname, localhost.$mydomain, localhost, $mydomain
+relayhost =
+mynetworks = 127.0.0.0/8 172.16.0.0/12 [::1]/128
+home_mailbox = Maildir/
+recipient_delimiter = +
+

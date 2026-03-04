@@ -1,0 +1,3 @@
+# Placeholder master.cf kept under version control so the inbound handoff
+# changes can be reviewed in-repo when the worker-managed ingest path lands.
+

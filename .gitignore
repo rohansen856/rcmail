@@ -1,0 +1,11 @@
+/.env
+/backend/target/
+/frontend/.next/
+/frontend/node_modules/
+/frontend/out/
+/docker-data/
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+

@@ -1,0 +1,16 @@
+[workspace]
+members = [
+    "crates/api",
+    "crates/core",
+    "crates/worker",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
