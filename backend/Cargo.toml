@@ -12,6 +12,9 @@ version = "0.1.0"
 license = "MIT"
 
 [workspace.dependencies]
+actix-web = "4.9.0"
+serde = { version = "1.0.217", features = ["derive"] }
+serde_json = "1.0.138"
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter", "fmt"] }
 

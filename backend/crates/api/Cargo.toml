@@ -4,6 +4,17 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-[dependencies]
-rcmail-core = { path = "../core" }
+[lib]
+name = "api"
+path = "src/lib.rs"
 
+[dependencies]
+actix-web.workspace = true
+rcmail-core = { path = "../core" }
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+actix-web.workspace = true
+serde_json.workspace = true
