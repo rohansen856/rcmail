@@ -1,15 +1,30 @@
-use std::thread;
 use std::time::Duration;
 
-fn main() {
-    let domain = rcmail_core::mail_domain();
-    let tick_seconds = rcmail_core::worker_tick_seconds();
+use rcmail_core::{telemetry, AppConfig};
+use tracing::info;
 
-    println!("rcmail worker scaffold started for domain {domain}");
+#[tokio::main]
+async fn main() {
+    telemetry::init("worker");
+
+    let config = AppConfig::from_env();
+    let tick_seconds = config.worker_tick_seconds;
+
+    info!(
+        domain = %config.mail_domain,
+        tick_seconds,
+        environment = %config.app_env,
+        "starting rcmail worker scaffold"
+    );
+
+    let mut interval = tokio::time::interval(Duration::from_secs(tick_seconds));
 
     loop {
-        println!("worker heartbeat: domain={domain} tick_seconds={tick_seconds}");
-        thread::sleep(Duration::from_secs(tick_seconds));
+        interval.tick().await;
+        info!(
+            domain = %config.mail_domain,
+            tick_seconds,
+            "worker heartbeat"
+        );
     }
 }
-
