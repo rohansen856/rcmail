@@ -8,3 +8,6 @@ license.workspace = true
 name = "rcmail_core"
 path = "src/lib.rs"
 
+[dependencies]
+tracing.workspace = true
+tracing-subscriber.workspace = true

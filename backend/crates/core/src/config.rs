@@ -1,0 +1,88 @@
+use std::env;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AppConfig {
+    pub app_env: String,
+    pub api_bind: String,
+    pub worker_tick_seconds: u64,
+    pub mail_domain: String,
+    pub postgres_url: String,
+    pub mongodb_url: String,
+    pub redis_url: String,
+    pub minio_endpoint: String,
+    pub elasticsearch_url: String,
+}
+
+impl AppConfig {
+    pub fn from_env() -> Self {
+        let postgres_host = env_or("POSTGRES_HOST", "postgres");
+        let postgres_port = env_or("POSTGRES_PORT", "5432");
+        let postgres_db = env_or("POSTGRES_DB", "rcmail");
+        let postgres_user = env_or("POSTGRES_USER", "rcmail");
+        let postgres_password = env_or("POSTGRES_PASSWORD", "rcmail");
+
+        let mongo_host = env_or("MONGO_HOST", "mongodb");
+        let mongo_port = env_or("MONGO_PORT", "27017");
+        let mongo_db = env_or("MONGO_INITDB_DATABASE", "rcmail");
+
+        let redis_host = env_or("REDIS_HOST", "redis");
+        let redis_port = env_or("REDIS_PORT", "6379");
+
+        let minio_host = env_or("MINIO_HOST", "minio");
+        let minio_port = env_or("MINIO_PORT", "9000");
+
+        let elasticsearch_host = env_or("ELASTICSEARCH_HOST", "elasticsearch");
+        let elasticsearch_port = env_or("ELASTICSEARCH_PORT", "9200");
+
+        Self {
+            app_env: env_or("APP_ENV", "development"),
+            api_bind: env_or("API_BIND", "0.0.0.0:8080"),
+            worker_tick_seconds: env_u64_or("WORKER_TICK_SECONDS", 30),
+            mail_domain: env_or("MAIL_DOMAIN", "rcmail.local"),
+            postgres_url: env_or(
+                "POSTGRES_URL",
+                &format!(
+                    "postgres://{postgres_user}:{postgres_password}@{postgres_host}:{postgres_port}/{postgres_db}"
+                ),
+            ),
+            mongodb_url: env_or(
+                "MONGODB_URL",
+                &format!("mongodb://{mongo_host}:{mongo_port}/{mongo_db}"),
+            ),
+            redis_url: env_or("REDIS_URL", &format!("redis://{redis_host}:{redis_port}")),
+            minio_endpoint: env_or("MINIO_ENDPOINT", &format!("http://{minio_host}:{minio_port}")),
+            elasticsearch_url: env_or(
+                "ELASTICSEARCH_URL",
+                &format!("http://{elasticsearch_host}:{elasticsearch_port}"),
+            ),
+        }
+    }
+}
+
+fn env_or(key: &str, default: &str) -> String {
+    env::var(key).unwrap_or_else(|_| default.to_string())
+}
+
+fn env_u64_or(key: &str, default: u64) -> u64 {
+    env::var(key)
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(default)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AppConfig;
+
+    #[test]
+    fn config_uses_defaults() {
+        let config = AppConfig::from_env();
+
+        assert_eq!(config.app_env, "development");
+        assert_eq!(config.api_bind, "0.0.0.0:8080");
+        assert_eq!(config.worker_tick_seconds, 30);
+        assert!(config.postgres_url.contains("postgres://"));
+        assert!(config.mongodb_url.contains("mongodb://"));
+        assert!(config.redis_url.starts_with("redis://"));
+    }
+}
