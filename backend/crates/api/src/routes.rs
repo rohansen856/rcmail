@@ -18,7 +18,10 @@ struct RootResponse<'a> {
 }
 
 pub fn configure(cfg: &mut web::ServiceConfig) {
-    cfg.service(root).service(health).service(ready);
+    cfg.service(root)
+        .service(health)
+        .service(ready)
+        .configure(crate::auth::configure);
 }
 
 #[get("/")]
