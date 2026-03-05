@@ -13,6 +13,9 @@ license = "MIT"
 
 [workspace.dependencies]
 actix-web = "4.9.0"
+argon2 = "0.5.3"
+jsonwebtoken = "9.3.0"
+rand_core = { version = "0.6.4", features = ["std"] }
 serde = { version = "1.0.217", features = ["derive"] }
 serde_json = "1.0.138"
 sqlx = { version = "0.8.2", default-features = false, features = ["runtime-tokio-rustls", "postgres", "macros", "migrate"] }

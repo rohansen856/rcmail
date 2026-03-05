@@ -6,6 +6,8 @@ pub struct AppConfig {
     pub api_bind: String,
     pub worker_tick_seconds: u64,
     pub mail_domain: String,
+    pub jwt_access_secret: String,
+    pub jwt_refresh_secret: String,
     pub postgres_url: String,
     pub mongodb_url: String,
     pub redis_url: String,
@@ -39,6 +41,8 @@ impl AppConfig {
             api_bind: env_or("API_BIND", "0.0.0.0:8080"),
             worker_tick_seconds: env_u64_or("WORKER_TICK_SECONDS", 30),
             mail_domain: env_or("MAIL_DOMAIN", "rcmail.local"),
+            jwt_access_secret: env_or("JWT_ACCESS_SECRET", "change-me-access-secret"),
+            jwt_refresh_secret: env_or("JWT_REFRESH_SECRET", "change-me-refresh-secret"),
             postgres_url: env_or(
                 "POSTGRES_URL",
                 &format!(
@@ -81,6 +85,8 @@ mod tests {
         assert_eq!(config.app_env, "development");
         assert_eq!(config.api_bind, "0.0.0.0:8080");
         assert_eq!(config.worker_tick_seconds, 30);
+        assert_eq!(config.jwt_access_secret, "change-me-access-secret");
+        assert_eq!(config.jwt_refresh_secret, "change-me-refresh-secret");
         assert!(config.postgres_url.contains("postgres://"));
         assert!(config.mongodb_url.contains("mongodb://"));
         assert!(config.redis_url.starts_with("redis://"));
