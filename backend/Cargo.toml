@@ -15,6 +15,7 @@ license = "MIT"
 actix-web = "4.9.0"
 serde = { version = "1.0.217", features = ["derive"] }
 serde_json = "1.0.138"
+sqlx = { version = "0.8.2", default-features = false, features = ["runtime-tokio-rustls", "postgres", "macros", "migrate"] }
 tokio = { version = "1.43.0", features = ["macros", "rt-multi-thread", "signal", "time"] }
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.19", features = ["env-filter", "fmt"] }

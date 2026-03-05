@@ -41,6 +41,23 @@ async fn health(state: web::Data<AppState>) -> impl Responder {
 
 #[get("/ready")]
 async fn ready(state: web::Data<AppState>) -> impl Responder {
+    let ready = if let Some(pool) = &state.db {
+        sqlx::query_scalar::<_, i64>("SELECT 1")
+            .fetch_one(pool)
+            .await
+            .is_ok()
+    } else {
+        false
+    };
+
+    if !ready {
+        return HttpResponse::ServiceUnavailable().json(StatusResponse {
+            status: "not-ready",
+            service: "rcmail-api",
+            environment: &state.config.app_env,
+        });
+    }
+
     HttpResponse::Ok().json(StatusResponse {
         status: "ready",
         service: "rcmail-api",
@@ -59,7 +76,7 @@ mod tests {
     async fn health_route_returns_ok() {
         let app = test::init_service(
             App::new()
-                .app_data(web::Data::new(AppState::new(AppConfig::from_env())))
+                .app_data(web::Data::new(AppState::new(AppConfig::from_env(), None)))
                 .configure(app_config),
         )
         .await;
@@ -77,7 +94,7 @@ mod tests {
     async fn root_route_returns_domain() {
         let app = test::init_service(
             App::new()
-                .app_data(web::Data::new(AppState::new(AppConfig::from_env())))
+                .app_data(web::Data::new(AppState::new(AppConfig::from_env(), None)))
                 .configure(app_config),
         )
         .await;
@@ -88,5 +105,22 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let body: serde_json::Value = test::read_body_json(response).await;
         assert_eq!(body["domain"], "rcmail.local");
+    }
+
+    #[actix_web::test]
+    async fn ready_route_requires_database_connection() {
+        let app = test::init_service(
+            App::new()
+                .app_data(web::Data::new(AppState::new(AppConfig::from_env(), None)))
+                .configure(app_config),
+        )
+        .await;
+
+        let request = test::TestRequest::get().uri("/ready").to_request();
+        let response = test::call_service(&app, request).await;
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body: serde_json::Value = test::read_body_json(response).await;
+        assert_eq!(body["status"], "not-ready");
     }
 }
