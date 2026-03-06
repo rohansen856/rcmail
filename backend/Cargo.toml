@@ -13,6 +13,7 @@ license = "MIT"
 
 [workspace.dependencies]
 actix-web = "4.9.0"
+async-trait = "0.1.86"
 argon2 = "0.5.3"
 jsonwebtoken = "9.3.0"
 mongodb = "3.3.0"

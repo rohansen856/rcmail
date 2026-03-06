@@ -245,11 +245,13 @@ name = "api"
 version = "0.1.0"
 dependencies = [
  "actix-web",
+ "async-trait",
  "mongodb",
  "rcmail-core",
  "serde",
  "serde_json",
  "sqlx",
+ "tokio",
  "tracing",
  "uuid",
 ]

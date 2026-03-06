@@ -1,7 +1,11 @@
+use std::collections::HashMap;
+
+use async_trait::async_trait;
 use mongodb::bson::doc;
 use mongodb::{Collection, Database};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use tokio::sync::RwLock;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DraftMetadata {
@@ -39,6 +43,70 @@ struct DraftBodyDocument {
     draft_id: i64,
     text_body: String,
     html_body: String,
+}
+
+#[async_trait]
+pub trait DraftBodyStore: Send + Sync + std::fmt::Debug {
+    async fn load(&self, draft_id: i64) -> Result<Option<DraftBody>, String>;
+    async fn upsert(&self, draft_id: i64, patch: &DraftBodyPatch) -> Result<DraftBody, String>;
+    async fn delete(&self, draft_id: i64) -> Result<(), String>;
+}
+
+#[derive(Debug, Clone)]
+pub struct MongoDraftBodyStore {
+    database: Database,
+}
+
+impl MongoDraftBodyStore {
+    pub fn new(database: Database) -> Self {
+        Self { database }
+    }
+}
+
+#[async_trait]
+impl DraftBodyStore for MongoDraftBodyStore {
+    async fn load(&self, draft_id: i64) -> Result<Option<DraftBody>, String> {
+        load_draft_body(&self.database, draft_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    async fn upsert(&self, draft_id: i64, patch: &DraftBodyPatch) -> Result<DraftBody, String> {
+        upsert_draft_body(&self.database, draft_id, patch)
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    async fn delete(&self, draft_id: i64) -> Result<(), String> {
+        delete_draft_body(&self.database, draft_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct InMemoryDraftBodyStore {
+    bodies: RwLock<HashMap<i64, DraftBody>>,
+}
+
+#[async_trait]
+impl DraftBodyStore for InMemoryDraftBodyStore {
+    async fn load(&self, draft_id: i64) -> Result<Option<DraftBody>, String> {
+        Ok(self.bodies.read().await.get(&draft_id).cloned())
+    }
+
+    async fn upsert(&self, draft_id: i64, patch: &DraftBodyPatch) -> Result<DraftBody, String> {
+        let mut bodies = self.bodies.write().await;
+        let current = bodies.get(&draft_id).cloned().unwrap_or_default();
+        let next = apply_body_patch(current, patch);
+        bodies.insert(draft_id, next.clone());
+        Ok(next)
+    }
+
+    async fn delete(&self, draft_id: i64) -> Result<(), String> {
+        self.bodies.write().await.remove(&draft_id);
+        Ok(())
+    }
 }
 
 pub async fn drafts_mailbox_id(pool: &PgPool, user_id: i64) -> Result<Option<i64>, sqlx::Error> {

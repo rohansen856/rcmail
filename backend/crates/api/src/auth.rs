@@ -226,19 +226,9 @@ async fn me(state: web::Data<AppState>, request: HttpRequest) -> impl Responder 
         }
     };
 
-    let token = match bearer_token(&request) {
-        Some(token) => token,
-        None => return json_error(HttpResponse::Unauthorized(), "missing bearer token"),
-    };
-
-    let claims = match decode_access_token(&state.config, token) {
-        Ok(claims) => claims,
-        Err(_) => return json_error(HttpResponse::Unauthorized(), "invalid access token"),
-    };
-
-    let user_id = match claims.sub.parse::<i64>() {
+    let user_id = match access_user_id(&state, &request) {
         Ok(user_id) => user_id,
-        Err(_) => return json_error(HttpResponse::Unauthorized(), "invalid access token"),
+        Err(response) => return response,
     };
 
     let user = match db::find_user_by_id(pool, user_id).await {
@@ -334,7 +324,19 @@ fn validate_registration(state: &AppState, email: &str, password: &str) -> Resul
     Ok(())
 }
 
-fn bearer_token(request: &HttpRequest) -> Option<&str> {
+pub(crate) fn access_user_id(state: &AppState, request: &HttpRequest) -> Result<i64, HttpResponse> {
+    let token = bearer_token(request)
+        .ok_or_else(|| json_error(HttpResponse::Unauthorized(), "missing bearer token"))?;
+    let claims = decode_access_token(&state.config, token)
+        .map_err(|_| json_error(HttpResponse::Unauthorized(), "invalid access token"))?;
+
+    claims
+        .sub
+        .parse::<i64>()
+        .map_err(|_| json_error(HttpResponse::Unauthorized(), "invalid access token"))
+}
+
+pub(crate) fn bearer_token(request: &HttpRequest) -> Option<&str> {
     request
         .headers()
         .get(AUTHORIZATION)
@@ -342,11 +344,14 @@ fn bearer_token(request: &HttpRequest) -> Option<&str> {
         .and_then(|value| value.strip_prefix("Bearer "))
 }
 
-fn json_error(mut response: actix_web::HttpResponseBuilder, message: &str) -> HttpResponse {
+pub(crate) fn json_error(
+    mut response: actix_web::HttpResponseBuilder,
+    message: &str,
+) -> HttpResponse {
     response.json(serde_json::json!({ "error": message }))
 }
 
-fn internal_error(message: &str) -> HttpResponse {
+pub(crate) fn internal_error(message: &str) -> HttpResponse {
     json_error(HttpResponse::InternalServerError(), message)
 }
 
