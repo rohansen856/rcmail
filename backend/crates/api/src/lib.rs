@@ -1,6 +1,7 @@
 pub mod app;
 pub mod auth;
 pub mod db;
+pub mod drafts;
 pub mod mongo;
 pub mod routes;
 
