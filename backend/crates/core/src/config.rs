@@ -10,6 +10,7 @@ pub struct AppConfig {
     pub jwt_refresh_secret: String,
     pub postgres_url: String,
     pub mongodb_url: String,
+    pub mongodb_database: String,
     pub redis_url: String,
     pub minio_endpoint: String,
     pub elasticsearch_url: String,
@@ -53,6 +54,7 @@ impl AppConfig {
                 "MONGODB_URL",
                 &format!("mongodb://{mongo_host}:{mongo_port}/{mongo_db}"),
             ),
+            mongodb_database: mongo_db.clone(),
             redis_url: env_or("REDIS_URL", &format!("redis://{redis_host}:{redis_port}")),
             minio_endpoint: env_or("MINIO_ENDPOINT", &format!("http://{minio_host}:{minio_port}")),
             elasticsearch_url: env_or(
@@ -89,6 +91,7 @@ mod tests {
         assert_eq!(config.jwt_refresh_secret, "change-me-refresh-secret");
         assert!(config.postgres_url.contains("postgres://"));
         assert!(config.mongodb_url.contains("mongodb://"));
+        assert_eq!(config.mongodb_database, "rcmail");
         assert!(config.redis_url.starts_with("redis://"));
     }
 }

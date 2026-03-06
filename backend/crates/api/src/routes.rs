@@ -44,7 +44,7 @@ async fn health(state: web::Data<AppState>) -> impl Responder {
 
 #[get("/ready")]
 async fn ready(state: web::Data<AppState>) -> impl Responder {
-    let ready = if let Some(pool) = &state.db {
+    let postgres_ready = if let Some(pool) = &state.db {
         sqlx::query_scalar::<_, i64>("SELECT 1")
             .fetch_one(pool)
             .await
@@ -53,7 +53,13 @@ async fn ready(state: web::Data<AppState>) -> impl Responder {
         false
     };
 
-    if !ready {
+    let mongo_ready = if let Some(database) = &state.mongo {
+        crate::mongo::ping(database).await.is_ok()
+    } else {
+        false
+    };
+
+    if !postgres_ready || !mongo_ready {
         return HttpResponse::ServiceUnavailable().json(StatusResponse {
             status: "not-ready",
             service: "rcmail-api",
@@ -79,7 +85,11 @@ mod tests {
     async fn health_route_returns_ok() {
         let app = test::init_service(
             App::new()
-                .app_data(web::Data::new(AppState::new(AppConfig::from_env(), None)))
+                .app_data(web::Data::new(AppState::new(
+                    AppConfig::from_env(),
+                    None,
+                    None,
+                )))
                 .configure(app_config),
         )
         .await;
@@ -97,7 +107,11 @@ mod tests {
     async fn root_route_returns_domain() {
         let app = test::init_service(
             App::new()
-                .app_data(web::Data::new(AppState::new(AppConfig::from_env(), None)))
+                .app_data(web::Data::new(AppState::new(
+                    AppConfig::from_env(),
+                    None,
+                    None,
+                )))
                 .configure(app_config),
         )
         .await;
@@ -114,7 +128,11 @@ mod tests {
     async fn ready_route_requires_database_connection() {
         let app = test::init_service(
             App::new()
-                .app_data(web::Data::new(AppState::new(AppConfig::from_env(), None)))
+                .app_data(web::Data::new(AppState::new(
+                    AppConfig::from_env(),
+                    None,
+                    None,
+                )))
                 .configure(app_config),
         )
         .await;

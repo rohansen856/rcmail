@@ -10,6 +10,7 @@ path = "src/lib.rs"
 
 [dependencies]
 actix-web.workspace = true
+mongodb.workspace = true
 rcmail-core = { path = "../core" }
 serde.workspace = true
 serde_json.workspace = true

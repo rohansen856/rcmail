@@ -15,7 +15,10 @@ async fn main() -> std::io::Result<()> {
     api::db::migrate(&db)
         .await
         .map_err(|error| std::io::Error::other(format!("migration failed: {error}")))?;
-    let state = AppState::new(config.clone(), Some(db));
+    let mongo = api::mongo::connect(&config)
+        .await
+        .map_err(|error| std::io::Error::other(format!("mongodb connect failed: {error}")))?;
+    let state = AppState::new(config.clone(), Some(db), Some(mongo));
 
     info!(
         bind = %bind,

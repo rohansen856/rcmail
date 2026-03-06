@@ -370,6 +370,7 @@ mod tests {
                 .app_data(web::Data::new(AppState::new(
                     AppConfig::from_env(),
                     Some(pool.clone()),
+                    None,
                 )))
                 .configure(app_config),
         )
@@ -422,6 +423,7 @@ mod tests {
                 .app_data(web::Data::new(AppState::new(
                     AppConfig::from_env(),
                     Some(pool.clone()),
+                    None,
                 )))
                 .configure(app_config),
         )
@@ -448,6 +450,7 @@ mod tests {
                 .app_data(web::Data::new(AppState::new(
                     AppConfig::from_env(),
                     Some(pool.clone()),
+                    None,
                 )))
                 .configure(app_config),
         )
@@ -492,6 +495,7 @@ mod tests {
                 .app_data(web::Data::new(AppState::new(
                     AppConfig::from_env(),
                     Some(pool.clone()),
+                    None,
                 )))
                 .configure(app_config),
         )
@@ -536,6 +540,7 @@ mod tests {
                 .app_data(web::Data::new(AppState::new(
                     AppConfig::from_env(),
                     Some(pool.clone()),
+                    None,
                 )))
                 .configure(app_config),
         )
