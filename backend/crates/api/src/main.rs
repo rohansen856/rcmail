@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use actix_web::{web, App, HttpServer};
 use api::{app_config, AppState};
 use rcmail_core::{telemetry, AppConfig};
@@ -18,7 +20,11 @@ async fn main() -> std::io::Result<()> {
     let mongo = api::mongo::connect(&config)
         .await
         .map_err(|error| std::io::Error::other(format!("mongodb connect failed: {error}")))?;
-    let state = AppState::new(config.clone(), Some(db), Some(mongo));
+    let minio_store = api::minio::MinioAttachmentObjectStore::connect(&config)
+        .await
+        .map_err(|error| std::io::Error::other(format!("minio connect failed: {error}")))?;
+    let state = AppState::new(config.clone(), Some(db), Some(mongo))
+        .with_attachment_object_store(Arc::new(minio_store));
 
     info!(
         bind = %bind,

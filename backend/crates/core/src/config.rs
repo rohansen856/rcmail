@@ -13,6 +13,10 @@ pub struct AppConfig {
     pub mongodb_database: String,
     pub redis_url: String,
     pub minio_endpoint: String,
+    pub minio_access_key: String,
+    pub minio_secret_key: String,
+    pub minio_region: String,
+    pub minio_attachments_bucket: String,
     pub elasticsearch_url: String,
 }
 
@@ -33,6 +37,8 @@ impl AppConfig {
 
         let minio_host = env_or("MINIO_HOST", "minio");
         let minio_port = env_or("MINIO_PORT", "9000");
+        let minio_root_user = env_or("MINIO_ROOT_USER", "minioadmin");
+        let minio_root_password = env_or("MINIO_ROOT_PASSWORD", "minioadmin");
 
         let elasticsearch_host = env_or("ELASTICSEARCH_HOST", "elasticsearch");
         let elasticsearch_port = env_or("ELASTICSEARCH_PORT", "9200");
@@ -57,6 +63,10 @@ impl AppConfig {
             mongodb_database: mongo_db.clone(),
             redis_url: env_or("REDIS_URL", &format!("redis://{redis_host}:{redis_port}")),
             minio_endpoint: env_or("MINIO_ENDPOINT", &format!("http://{minio_host}:{minio_port}")),
+            minio_access_key: env_or("MINIO_ACCESS_KEY", &minio_root_user),
+            minio_secret_key: env_or("MINIO_SECRET_KEY", &minio_root_password),
+            minio_region: env_or("MINIO_REGION", "us-east-1"),
+            minio_attachments_bucket: env_or("MINIO_ATTACHMENTS_BUCKET", "attachments"),
             elasticsearch_url: env_or(
                 "ELASTICSEARCH_URL",
                 &format!("http://{elasticsearch_host}:{elasticsearch_port}"),
@@ -93,5 +103,9 @@ mod tests {
         assert!(config.mongodb_url.contains("mongodb://"));
         assert_eq!(config.mongodb_database, "rcmail");
         assert!(config.redis_url.starts_with("redis://"));
+        assert_eq!(config.minio_access_key, "minioadmin");
+        assert_eq!(config.minio_secret_key, "minioadmin");
+        assert_eq!(config.minio_region, "us-east-1");
+        assert_eq!(config.minio_attachments_bucket, "attachments");
     }
 }
