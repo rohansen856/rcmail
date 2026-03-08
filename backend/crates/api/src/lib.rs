@@ -1,4 +1,5 @@
 pub mod app;
+pub mod attachment_routes;
 pub mod attachments;
 pub mod auth;
 pub mod db;
