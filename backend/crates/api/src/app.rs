@@ -7,6 +7,7 @@ use sqlx::PgPool;
 
 use crate::attachments::{AttachmentObjectStore, InMemoryAttachmentObjectStore};
 use crate::drafts::{DraftBodyStore, InMemoryDraftBodyStore, MongoDraftBodyStore};
+use crate::queue::{InMemorySendQueue, SendQueue};
 
 #[derive(Debug, Clone)]
 pub struct AppState {
@@ -15,6 +16,7 @@ pub struct AppState {
     pub mongo: Option<Database>,
     pub draft_body_store: Arc<dyn DraftBodyStore>,
     pub attachment_object_store: Arc<dyn AttachmentObjectStore>,
+    pub send_queue: Arc<dyn SendQueue>,
 }
 
 impl AppState {
@@ -25,6 +27,7 @@ impl AppState {
         };
         let attachment_object_store: Arc<dyn AttachmentObjectStore> =
             Arc::new(InMemoryAttachmentObjectStore::default());
+        let send_queue: Arc<dyn SendQueue> = Arc::new(InMemorySendQueue::default());
 
         Self {
             config,
@@ -32,6 +35,7 @@ impl AppState {
             mongo,
             draft_body_store,
             attachment_object_store,
+            send_queue,
         }
     }
 
@@ -40,6 +44,11 @@ impl AppState {
         attachment_object_store: Arc<dyn AttachmentObjectStore>,
     ) -> Self {
         self.attachment_object_store = attachment_object_store;
+        self
+    }
+
+    pub fn with_send_queue(mut self, send_queue: Arc<dyn SendQueue>) -> Self {
+        self.send_queue = send_queue;
         self
     }
 }
