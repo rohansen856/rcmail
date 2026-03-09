@@ -50,6 +50,7 @@ pub trait DraftBodyStore: Send + Sync + std::fmt::Debug {
     async fn load(&self, draft_id: i64) -> Result<Option<DraftBody>, String>;
     async fn upsert(&self, draft_id: i64, patch: &DraftBodyPatch) -> Result<DraftBody, String>;
     async fn delete(&self, draft_id: i64) -> Result<(), String>;
+    async fn copy_as_email_body(&self, draft_id: i64, email_id: i64) -> Result<(), String>;
 }
 
 #[derive(Debug, Clone)]
@@ -82,6 +83,12 @@ impl DraftBodyStore for MongoDraftBodyStore {
             .await
             .map_err(|error| error.to_string())
     }
+
+    async fn copy_as_email_body(&self, draft_id: i64, email_id: i64) -> Result<(), String> {
+        copy_draft_body_to_email(&self.database, draft_id, email_id)
+            .await
+            .map_err(|error| error.to_string())
+    }
 }
 
 #[derive(Debug, Default)]
@@ -105,6 +112,12 @@ impl DraftBodyStore for InMemoryDraftBodyStore {
 
     async fn delete(&self, draft_id: i64) -> Result<(), String> {
         self.bodies.write().await.remove(&draft_id);
+        Ok(())
+    }
+
+    async fn copy_as_email_body(&self, draft_id: i64, _email_id: i64) -> Result<(), String> {
+        // In-memory store: no-op copy since tests don't need a separate email body collection
+        let _body = self.bodies.read().await.get(&draft_id).cloned();
         Ok(())
     }
 }
@@ -253,6 +266,35 @@ pub async fn delete_draft_body(
         .delete_one(doc! { "draft_id": draft_id })
         .await
         .map(|_| ())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct EmailBodyDocument {
+    email_id: i64,
+    text_body: String,
+    html_body: String,
+}
+
+pub async fn copy_draft_body_to_email(
+    database: &Database,
+    draft_id: i64,
+    email_id: i64,
+) -> Result<(), mongodb::error::Error> {
+    let draft_body = load_draft_body(database, draft_id).await?;
+    let body = draft_body.unwrap_or_default();
+
+    let document = EmailBodyDocument {
+        email_id,
+        text_body: body.text_body,
+        html_body: body.html_body,
+    };
+
+    database
+        .collection::<EmailBodyDocument>("email_bodies")
+        .insert_one(document)
+        .await?;
+
+    Ok(())
 }
 
 fn draft_body_collection(database: &Database) -> Collection<DraftBodyDocument> {
