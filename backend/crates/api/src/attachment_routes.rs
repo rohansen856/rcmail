@@ -1,5 +1,6 @@
 use actix_multipart::Multipart;
-use actix_web::{get, post, web, HttpRequest, HttpResponse, Responder};
+use actix_web::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
+use actix_web::{delete, get, post, web, HttpRequest, HttpResponse, Responder};
 use futures_util::StreamExt;
 use serde::Serialize;
 
@@ -21,7 +22,9 @@ pub struct AttachmentResponse {
 
 pub fn configure(cfg: &mut web::ServiceConfig) {
     cfg.service(upload_draft_attachment)
-        .service(list_draft_attachments_handler);
+        .service(list_draft_attachments_handler)
+        .service(download_attachment)
+        .service(delete_attachment_handler);
 }
 
 #[post("/drafts/{draft_id}/attachments")]
@@ -125,6 +128,85 @@ async fn list_draft_attachments_handler(
     }
 }
 
+#[get("/attachments/{attachment_id}")]
+async fn download_attachment(
+    state: web::Data<AppState>,
+    request: HttpRequest,
+    path: web::Path<i64>,
+) -> impl Responder {
+    let pool = match state.db.as_ref() {
+        Some(pool) => pool,
+        None => return json_error(HttpResponse::ServiceUnavailable(), "database not configured"),
+    };
+    let user_id = match access_user_id(&state, &request) {
+        Ok(user_id) => user_id,
+        Err(response) => return response,
+    };
+    let attachment_id = path.into_inner();
+
+    let attachment = match attachments::find_attachment_by_id(pool, user_id, attachment_id).await {
+        Ok(Some(attachment)) => attachment,
+        Ok(None) => return json_error(HttpResponse::NotFound(), "attachment not found"),
+        Err(error) => return internal_error(&error.to_string()),
+    };
+    let object = match state
+        .attachment_object_store
+        .get(&attachment.object_key)
+        .await
+    {
+        Ok(Some(object)) => object,
+        Ok(None) => return json_error(HttpResponse::NotFound(), "attachment content not found"),
+        Err(error) => return internal_error(&error),
+    };
+
+    HttpResponse::Ok()
+        .insert_header((CONTENT_TYPE, object.content_type))
+        .insert_header((
+            CONTENT_DISPOSITION,
+            format!("attachment; filename=\"{}\"", attachment.file_name),
+        ))
+        .body(object.bytes)
+}
+
+#[delete("/attachments/{attachment_id}")]
+async fn delete_attachment_handler(
+    state: web::Data<AppState>,
+    request: HttpRequest,
+    path: web::Path<i64>,
+) -> impl Responder {
+    let pool = match state.db.as_ref() {
+        Some(pool) => pool,
+        None => return json_error(HttpResponse::ServiceUnavailable(), "database not configured"),
+    };
+    let user_id = match access_user_id(&state, &request) {
+        Ok(user_id) => user_id,
+        Err(response) => return response,
+    };
+    let attachment_id = path.into_inner();
+
+    let attachment = match attachments::find_attachment_by_id(pool, user_id, attachment_id).await {
+        Ok(Some(attachment)) => attachment,
+        Ok(None) => return json_error(HttpResponse::NotFound(), "attachment not found"),
+        Err(error) => return internal_error(&error.to_string()),
+    };
+
+    match attachments::delete_attachment(pool, user_id, attachment.id).await {
+        Ok(true) => {}
+        Ok(false) => return json_error(HttpResponse::NotFound(), "attachment not found"),
+        Err(error) => return internal_error(&error.to_string()),
+    }
+
+    if let Err(error) = state
+        .attachment_object_store
+        .delete(&attachment.object_key)
+        .await
+    {
+        return internal_error(&error);
+    }
+
+    HttpResponse::NoContent().finish()
+}
+
 struct UploadPayload {
     file_name: String,
     content_type: String,
@@ -179,6 +261,7 @@ fn map_attachment_response(attachment: AttachmentRecord) -> AttachmentResponse {
 
 #[cfg(test)]
 mod tests {
+    use actix_web::http::header::{CONTENT_DISPOSITION, CONTENT_TYPE};
     use actix_web::{http::StatusCode, test, web, App};
     use sqlx::PgPool;
 
@@ -283,6 +366,116 @@ mod tests {
 
         assert_eq!(attachments.len(), 1);
         assert_eq!(attachments[0]["file_name"], "report.txt");
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn download_attachment_returns_stored_bytes(pool: PgPool) {
+        let config = AppConfig::from_env();
+        let user = seed_user(&pool, "alice@rcmail.local").await;
+        let draft = seed_draft(&pool, user.id).await;
+        let access_token = access_token(&config, user.id, &user.email);
+        let state = AppState::new(config.clone(), Some(pool.clone()), None);
+        let app = test::init_service(
+            App::new()
+                .app_data(web::Data::new(state))
+                .configure(app_config),
+        )
+        .await;
+
+        let upload_request = test::TestRequest::post()
+            .uri(&format!("/drafts/{}/attachments", draft.id))
+            .insert_header(("Authorization", format!("Bearer {access_token}")))
+            .insert_header(("Content-Type", "multipart/form-data; boundary=boundary-123"))
+            .set_payload(multipart_body(
+                "boundary-123",
+                "report.txt",
+                "text/plain",
+                b"hello report",
+            ))
+            .to_request();
+        let upload_response = test::call_service(&app, upload_request).await;
+        let upload_body: serde_json::Value = test::read_body_json(upload_response).await;
+        let attachment_id = upload_body["id"].as_i64().expect("attachment id should exist");
+
+        let download_request = test::TestRequest::get()
+            .uri(&format!("/attachments/{attachment_id}"))
+            .insert_header(("Authorization", format!("Bearer {access_token}")))
+            .to_request();
+        let download_response = test::call_service(&app, download_request).await;
+
+        assert_eq!(download_response.status(), StatusCode::OK);
+        assert_eq!(
+            download_response
+                .headers()
+                .get(CONTENT_TYPE)
+                .expect("content type header should exist"),
+            "text/plain"
+        );
+        assert_eq!(
+            download_response
+                .headers()
+                .get(CONTENT_DISPOSITION)
+                .expect("content disposition header should exist"),
+            "attachment; filename=\"report.txt\""
+        );
+        let bytes = test::read_body(download_response).await;
+        assert_eq!(bytes.as_ref(), b"hello report");
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn delete_attachment_removes_metadata_and_object(pool: PgPool) {
+        let config = AppConfig::from_env();
+        let user = seed_user(&pool, "alice@rcmail.local").await;
+        let draft = seed_draft(&pool, user.id).await;
+        let access_token = access_token(&config, user.id, &user.email);
+        let state = AppState::new(config.clone(), Some(pool.clone()), None);
+        let attachment_store = state.attachment_object_store.clone();
+        let app = test::init_service(
+            App::new()
+                .app_data(web::Data::new(state))
+                .configure(app_config),
+        )
+        .await;
+
+        let upload_request = test::TestRequest::post()
+            .uri(&format!("/drafts/{}/attachments", draft.id))
+            .insert_header(("Authorization", format!("Bearer {access_token}")))
+            .insert_header(("Content-Type", "multipart/form-data; boundary=boundary-123"))
+            .set_payload(multipart_body(
+                "boundary-123",
+                "report.txt",
+                "text/plain",
+                b"hello report",
+            ))
+            .to_request();
+        let upload_response = test::call_service(&app, upload_request).await;
+        let upload_body: serde_json::Value = test::read_body_json(upload_response).await;
+        let attachment_id = upload_body["id"].as_i64().expect("attachment id should exist");
+        let attachment = attachments::find_attachment_by_id(&pool, user.id, attachment_id)
+            .await
+            .expect("attachment lookup should succeed")
+            .expect("attachment should exist");
+
+        let delete_request = test::TestRequest::delete()
+            .uri(&format!("/attachments/{attachment_id}"))
+            .insert_header(("Authorization", format!("Bearer {access_token}")))
+            .to_request();
+        let delete_response = test::call_service(&app, delete_request).await;
+
+        assert_eq!(delete_response.status(), StatusCode::NO_CONTENT);
+        assert!(
+            attachments::find_attachment_by_id(&pool, user.id, attachment_id)
+                .await
+                .expect("attachment lookup should succeed")
+                .is_none()
+        );
+        assert!(
+            attachment_store
+                .get(&attachment.object_key)
+                .await
+                .expect("object lookup should succeed")
+                .is_none()
+        );
     }
 
     fn multipart_body(
