@@ -4,7 +4,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
 
 ## Epic A: Foundation and MVP Stack
 
-### RCM-001 Repository Foundation
+### RCM-001 Repository Foundation ✅
 
 - Goal: establish the repository layout, backend workspace, environment contract, and baseline docs.
 - Scope:
@@ -16,7 +16,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
   - a new engineer can understand the repo layout and where new work belongs
   - the locked MVP decisions are documented in ADR form
 
-### RCM-002 Docker Compose Baseline
+### RCM-002 Docker Compose Baseline ✅
 
 - Goal: stand up the MVP service topology for local development.
 - Scope:
@@ -31,7 +31,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
 
 ## Epic B: Identity and Mailbox Core
 
-### RCM-003 Auth and Session Model
+### RCM-003 Auth and Session Model ✅
 
 - Goal: implement the first real API surface for user identity.
 - Scope:
@@ -43,7 +43,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
   - a user can authenticate end to end
   - revoked refresh tokens stop working
 
-### RCM-004 Mailbox Provisioning
+### RCM-004 Mailbox Provisioning ✅
 
 - Goal: provision canonical mailbox containers for each new user.
 - Scope:
@@ -57,7 +57,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
 
 ## Epic C: Drafts, Compose, and Attachments
 
-### RCM-005 Draft Persistence
+### RCM-005 Draft Persistence ✅
 
 - Goal: make drafts a first-class server-backed object.
 - Scope:
@@ -69,7 +69,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
   - the same draft can be resumed across sessions
   - autosave does not require rebuilding the draft payload each time
 
-### RCM-006 Attachment Pipeline
+### RCM-006 Attachment Pipeline ✅
 
 - Goal: attach files to drafts and sent mail through MinIO.
 - Scope:
@@ -83,7 +83,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
 
 ## Epic D: Outbound Mail
 
-### RCM-007 Send Acceptance and Sent-Mail Copy
+### RCM-007 Send Acceptance and Sent-Mail Copy ✅
 
 - Goal: accept outbound mail synchronously and record the sender copy immediately.
 - Scope:
@@ -96,7 +96,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
   - a just-sent message appears in `sent` immediately
   - queued delivery state is visible in message metadata
 
-### RCM-008 Outbound Worker and Postfix Integration
+### RCM-008 Outbound Worker and Postfix Integration ⬜ (next)
 
 - Goal: deliver accepted messages asynchronously through Postfix.
 - Scope:

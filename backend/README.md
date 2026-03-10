@@ -15,6 +15,8 @@ Implemented:
   - auth routes
   - mailbox provisioning on registration
   - draft storage and draft CRUD routes
+  - attachment upload, download, and delete routes
+  - send acceptance route with sent-mailbox copy and Redis queue enqueue
 - `worker`
   - runtime scaffold with heartbeat loop
 - SQL migrations
@@ -22,11 +24,11 @@ Implemented:
   - `mailboxes`
   - `refresh_sessions`
   - `drafts`
+  - `attachments`
+  - `emails` and `email_recipients`
 
 Deferred:
 
-- attachments
-- send acceptance and `sent` persistence
 - outbound delivery worker
 - inbound SMTP ingestion
 - search indexing
@@ -36,7 +38,7 @@ Deferred:
 
 ```text
 crates/core    Shared config, telemetry, auth primitives
-crates/api     HTTP API, Postgres repositories, draft routes
+crates/api     HTTP API, Postgres repositories, draft/attachment/send routes
 crates/worker  Background worker scaffold
 migrations/    SQL migrations
 ```
@@ -104,6 +106,34 @@ Current draft behavior:
 - tests use an in-memory draft body store to keep route tests deterministic
 - metadata and body updates support autosave-style partial patching
 
+### Attachments
+
+- `POST /drafts/{draft_id}/attachments`
+- `GET /drafts/{draft_id}/attachments`
+- `GET /attachments/{attachment_id}`
+- `DELETE /attachments/{attachment_id}`
+
+Current attachment behavior:
+
+- files are stored in MinIO with per-user/draft namespaced object keys
+- metadata is tracked in Postgres
+- ownership is enforced on all operations
+- runtime uses MinIO-backed storage; tests use an in-memory object store
+
+### Send
+
+- `POST /drafts/{draft_id}/send`
+
+Current send behavior:
+
+- validates at least one to-recipient and a non-empty subject
+- creates an email record in the `sent` mailbox with `delivery_status = accepted`
+- copies the draft body to an `email_bodies` MongoDB collection
+- reassigns attachments from the draft to the email
+- deletes the source draft
+- enqueues an outbound delivery job via the send queue abstraction
+- runtime will use a Redis-backed queue; tests use an in-memory queue
+
 ## Storage Split
 
 - Postgres:
@@ -111,18 +141,30 @@ Current draft behavior:
   - mailboxes
   - refresh sessions
   - draft metadata
+  - attachment metadata
+  - email metadata and recipients
 - MongoDB:
   - draft bodies at runtime
-- In-memory store:
-  - test-only draft body implementation for route tests
+  - email bodies (copied from drafts on send)
+- MinIO:
+  - attachment objects at runtime
+- In-memory stores:
+  - test-only draft body, attachment object, and send queue implementations
 
 Key files:
 
 - [migrations/0001_init.sql](/C:/Users/ASUS/Documents/work/rcmail/backend/migrations/0001_init.sql)
 - [migrations/0002_drafts.sql](/C:/Users/ASUS/Documents/work/rcmail/backend/migrations/0002_drafts.sql)
+- [migrations/0003_attachments.sql](/C:/Users/ASUS/Documents/work/rcmail/backend/migrations/0003_attachments.sql)
+- [migrations/0004_emails.sql](/C:/Users/ASUS/Documents/work/rcmail/backend/migrations/0004_emails.sql)
 - [crates/api/src/auth.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/auth.rs)
 - [crates/api/src/drafts.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/drafts.rs)
 - [crates/api/src/draft_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/draft_routes.rs)
+- [crates/api/src/attachments.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/attachments.rs)
+- [crates/api/src/attachment_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/attachment_routes.rs)
+- [crates/api/src/emails.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/emails.rs)
+- [crates/api/src/send_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/send_routes.rs)
+- [crates/api/src/queue.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/queue.rs)
 
 ## Quick Setup
 
@@ -188,6 +230,6 @@ If Postgres is already running:
 
 ## Notes on Verification
 
-- The verified path today is the backend foundation, auth, mailbox provisioning, and draft CRUD behavior.
+- The verified path today covers auth, mailbox provisioning, draft CRUD, attachment pipeline, and send acceptance with sent-mailbox copy.
 - The Compose graph is broader than the implemented backend behavior by design.
 - `sqlx::test` creates temporary databases, so do not run multiple workspace test jobs against the same Postgres instance at the same time.
