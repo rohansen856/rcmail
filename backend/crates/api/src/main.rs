@@ -23,8 +23,12 @@ async fn main() -> std::io::Result<()> {
     let minio_store = api::minio::MinioAttachmentObjectStore::connect(&config)
         .await
         .map_err(|error| std::io::Error::other(format!("minio connect failed: {error}")))?;
+    let redis_queue = api::queue::RedisSendQueue::connect(&config.redis_url)
+        .await
+        .map_err(|error| std::io::Error::other(format!("redis connect failed: {error}")))?;
     let state = AppState::new(config.clone(), Some(db), Some(mongo))
-        .with_attachment_object_store(Arc::new(minio_store));
+        .with_attachment_object_store(Arc::new(minio_store))
+        .with_send_queue(Arc::new(redis_queue));
 
     info!(
         bind = %bind,

@@ -154,6 +154,7 @@ async fn send_draft_handler(
         job_id: Uuid::new_v4().to_string(),
         email_id: email.id,
         user_id,
+        retry_count: 0,
     };
     if let Err(_) = state.send_queue.enqueue(job).await {
         // The email record exists; worst case the worker can pick it up via a sweep.

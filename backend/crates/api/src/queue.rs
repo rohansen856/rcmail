@@ -1,20 +1,18 @@
 use std::collections::VecDeque;
 
 use async_trait::async_trait;
-use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct SendJob {
-    pub job_id: String,
-    pub email_id: i64,
-    pub user_id: i64,
-}
+pub use rcmail_core::queue::{SendJob, SEND_QUEUE_KEY};
 
 #[async_trait]
 pub trait SendQueue: Send + Sync + std::fmt::Debug {
     async fn enqueue(&self, job: SendJob) -> Result<(), String>;
 }
+
+// ---------------------------------------------------------------------------
+// In-memory implementation (tests)
+// ---------------------------------------------------------------------------
 
 #[derive(Debug, Default)]
 pub struct InMemorySendQueue {
@@ -35,6 +33,56 @@ impl SendQueue for InMemorySendQueue {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Redis implementation (production)
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone)]
+pub struct RedisSendQueue {
+    client: redis::Client,
+}
+
+impl RedisSendQueue {
+    pub fn new(client: redis::Client) -> Self {
+        Self { client }
+    }
+
+    pub async fn connect(redis_url: &str) -> Result<Self, String> {
+        let client =
+            redis::Client::open(redis_url).map_err(|e| format!("redis connect failed: {e}"))?;
+        // Verify connectivity
+        let mut conn = client
+            .get_multiplexed_async_connection()
+            .await
+            .map_err(|e| format!("redis connection failed: {e}"))?;
+        redis::cmd("PING")
+            .query_async::<String>(&mut conn)
+            .await
+            .map_err(|e| format!("redis ping failed: {e}"))?;
+        Ok(Self { client })
+    }
+}
+
+#[async_trait]
+impl SendQueue for RedisSendQueue {
+    async fn enqueue(&self, job: SendJob) -> Result<(), String> {
+        let payload =
+            serde_json::to_string(&job).map_err(|e| format!("job serialization failed: {e}"))?;
+        let mut conn = self
+            .client
+            .get_multiplexed_async_connection()
+            .await
+            .map_err(|e| format!("redis connection failed: {e}"))?;
+        redis::cmd("LPUSH")
+            .arg(SEND_QUEUE_KEY)
+            .arg(&payload)
+            .query_async::<i64>(&mut conn)
+            .await
+            .map_err(|e| format!("redis lpush failed: {e}"))?;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{InMemorySendQueue, SendJob, SendQueue};
@@ -46,6 +94,7 @@ mod tests {
             job_id: "job-001".to_string(),
             email_id: 42,
             user_id: 1,
+            retry_count: 0,
         };
 
         queue
