@@ -18,6 +18,8 @@ pub struct AppConfig {
     pub minio_region: String,
     pub minio_attachments_bucket: String,
     pub elasticsearch_url: String,
+    pub smtp_host: String,
+    pub smtp_port: u16,
 }
 
 impl AppConfig {
@@ -71,6 +73,8 @@ impl AppConfig {
                 "ELASTICSEARCH_URL",
                 &format!("http://{elasticsearch_host}:{elasticsearch_port}"),
             ),
+            smtp_host: env_or("SMTP_HOST", "postfix"),
+            smtp_port: env_u16_or("SMTP_PORT", 25),
         }
     }
 }
@@ -83,6 +87,13 @@ fn env_u64_or(key: &str, default: u64) -> u64 {
     env::var(key)
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(default)
+}
+
+fn env_u16_or(key: &str, default: u16) -> u16 {
+    env::var(key)
+        .ok()
+        .and_then(|value| value.parse::<u16>().ok())
         .unwrap_or(default)
 }
 

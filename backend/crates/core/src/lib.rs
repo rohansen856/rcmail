@@ -1,5 +1,6 @@
 pub mod auth;
 pub mod config;
+pub mod queue;
 pub mod telemetry;
 
 pub use config::AppConfig;

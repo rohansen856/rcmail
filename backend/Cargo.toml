@@ -22,8 +22,10 @@ aws-smithy-http-client = "1"
 aws-types = "1"
 argon2 = "0.5.3"
 jsonwebtoken = "9.3.0"
+lettre = { version = "0.11", default-features = false, features = ["tokio1-rustls-tls", "smtp-transport", "builder"] }
 mongodb = "3.3.0"
 rand_core = { version = "0.6.4", features = ["std"] }
+redis = { version = "0.27", features = ["tokio-comp", "aio"] }
 serde = { version = "1.0.217", features = ["derive"] }
 serde_json = "1.0.138"
 futures-util = "0.3.31"
