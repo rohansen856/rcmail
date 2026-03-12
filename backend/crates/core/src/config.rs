@@ -20,6 +20,8 @@ pub struct AppConfig {
     pub elasticsearch_url: String,
     pub smtp_host: String,
     pub smtp_port: u16,
+    pub spamc_host: String,
+    pub spamc_port: u16,
 }
 
 impl AppConfig {
@@ -75,6 +77,8 @@ impl AppConfig {
             ),
             smtp_host: env_or("SMTP_HOST", "postfix"),
             smtp_port: env_u16_or("SMTP_PORT", 25),
+            spamc_host: env_or("SPAMC_HOST", "spamassassin"),
+            spamc_port: env_u16_or("SPAMC_PORT", 783),
         }
     }
 }

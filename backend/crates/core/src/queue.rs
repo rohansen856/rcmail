@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 pub const SEND_QUEUE_KEY: &str = "email_send_queue";
+pub const INGEST_QUEUE_KEY: &str = "email_ingest_queue";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct SendJob {
@@ -10,9 +11,15 @@ pub struct SendJob {
     pub retry_count: u32,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct IngestJob {
+    pub object_key: String,
+    pub recipient: String,
+}
+
 #[cfg(test)]
 mod tests {
-    use super::SendJob;
+    use super::{IngestJob, SendJob};
 
     #[test]
     fn send_job_serialization_round_trip() {
@@ -25,6 +32,18 @@ mod tests {
 
         let json = serde_json::to_string(&job).expect("should serialize");
         let deserialized: SendJob = serde_json::from_str(&json).expect("should deserialize");
+        assert_eq!(job, deserialized);
+    }
+
+    #[test]
+    fn ingest_job_serialization_round_trip() {
+        let job = IngestJob {
+            object_key: "inbound/1234-5678-alice".to_string(),
+            recipient: "alice@rcmail.local".to_string(),
+        };
+
+        let json = serde_json::to_string(&job).expect("should serialize");
+        let deserialized: IngestJob = serde_json::from_str(&json).expect("should deserialize");
         assert_eq!(job, deserialized);
     }
 }
