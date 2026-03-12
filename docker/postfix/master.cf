@@ -1,3 +1,4 @@
-# Placeholder master.cf kept under version control so the inbound handoff
-# changes can be reviewed in-repo when the worker-managed ingest path lands.
-
+# master.cf — defines the rcmail pipe transport for inbound delivery.
+# Postfix invokes rcmail-ingest.sh per-recipient, passing the recipient address.
+rcmail  unix  -  n  n  -  -  pipe
+  flags=DRhu user=nobody argv=/workspace/postfix-config/rcmail-ingest.sh ${recipient}

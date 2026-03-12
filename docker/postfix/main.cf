@@ -1,6 +1,5 @@
-# Placeholder Postfix configuration for the MVP scaffold.
-# The inbound delivery path will be replaced by the worker-owned ingest flow
-# during the inbound delivery milestone.
+# Postfix main.cf for RCMail MVP
+# Inbound mail is routed to the rcmail pipe transport defined in master.cf.
 
 compatibility_level = 2
 queue_directory = /var/spool/postfix
@@ -17,6 +16,11 @@ inet_protocols = ipv4
 mydestination = $myhostname, localhost.$mydomain, localhost, $mydomain
 relayhost =
 mynetworks = 127.0.0.0/8 172.16.0.0/12 [::1]/128
-home_mailbox = Maildir/
 recipient_delimiter = +
 
+# Route local domain to the rcmail pipe transport
+transport_maps = hash:/etc/postfix/transport
+rcmail_destination_recipient_limit = 1
+
+# Accept all local domain recipients; worker handles unknown users
+local_recipient_maps =
