@@ -67,6 +67,30 @@ pub async fn sent_mailbox_id(pool: &PgPool, user_id: i64) -> Result<Option<i64>,
         .await
 }
 
+pub async fn inbox_mailbox_id(pool: &PgPool, user_id: i64) -> Result<Option<i64>, sqlx::Error> {
+    sqlx::query_scalar("SELECT id FROM mailboxes WHERE user_id = $1 AND name = 'inbox'")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+}
+
+pub async fn spam_mailbox_id(pool: &PgPool, user_id: i64) -> Result<Option<i64>, sqlx::Error> {
+    sqlx::query_scalar("SELECT id FROM mailboxes WHERE user_id = $1 AND name = 'spam'")
+        .bind(user_id)
+        .fetch_optional(pool)
+        .await
+}
+
+pub async fn find_email_by_message_id(
+    pool: &PgPool,
+    message_id: &str,
+) -> Result<Option<i64>, sqlx::Error> {
+    sqlx::query_scalar("SELECT id FROM emails WHERE message_id = $1")
+        .bind(message_id)
+        .fetch_optional(pool)
+        .await
+}
+
 pub async fn insert_email(
     pool: &PgPool,
     user_id: i64,
