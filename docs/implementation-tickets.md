@@ -96,7 +96,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
   - a just-sent message appears in `sent` immediately
   - queued delivery state is visible in message metadata
 
-### RCM-008 Outbound Worker and Postfix Integration ⬜ (next)
+### RCM-008 Outbound Worker and Postfix Integration ✅
 
 - Goal: deliver accepted messages asynchronously through Postfix.
 - Scope:
@@ -111,7 +111,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
 
 ## Epic E: Inbound Mail and Mailbox Reads
 
-### RCM-009 Inbound Ingestion and Spam Flow
+### RCM-009 Inbound Ingestion and Spam Flow ⬜ (next)
 
 - Goal: ingest local-domain inbound mail into canonical storage.
 - Scope:

@@ -18,7 +18,9 @@ Implemented:
   - attachment upload, download, and delete routes
   - send acceptance route with sent-mailbox copy and Redis queue enqueue
 - `worker`
-  - runtime scaffold with heartbeat loop
+  - Redis consumer for outbound email delivery
+  - MIME assembly and SMTP submission to Postfix
+  - delivery status tracking and retry logic
 - SQL migrations
   - `users`
   - `mailboxes`
@@ -29,7 +31,6 @@ Implemented:
 
 Deferred:
 
-- outbound delivery worker
 - inbound SMTP ingestion
 - search indexing
 - realtime notifications
@@ -39,7 +40,7 @@ Deferred:
 ```text
 crates/core    Shared config, telemetry, auth primitives
 crates/api     HTTP API, Postgres repositories, draft/attachment/send routes
-crates/worker  Background worker scaffold
+crates/worker  Outbound email delivery worker (Redis consumer, MIME, SMTP)
 migrations/    SQL migrations
 ```
 
@@ -62,7 +63,14 @@ Readiness currently requires:
 
 ### Worker
 
-The worker binary in [crates/worker/src/main.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/worker/src/main.rs) is still a scaffold. It starts and logs a periodic heartbeat.
+The worker binary in [crates/worker/src/main.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/worker/src/main.rs):
+
+- connects to Postgres, MongoDB, Redis, and Postfix (SMTP)
+- runs migrations
+- enters a consumer loop (`BRPOP` on `email_send_queue`)
+- for each job: loads email metadata + body, builds a MIME message, submits via SMTP
+- tracks delivery status (`accepted` → `queued` → `sending` → `sent`/`failed`)
+- retries transient failures up to 5 times with requeue
 
 ## Implemented Routes
 
