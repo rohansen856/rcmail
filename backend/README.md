@@ -21,6 +21,7 @@ Implemented:
   - Redis consumer for outbound email delivery
   - MIME assembly and SMTP submission to Postfix
   - delivery status tracking and retry logic
+  - inbound email ingestion (MIME parsing, spam classification, persistence)
 - SQL migrations
   - `users`
   - `mailboxes`
@@ -31,7 +32,6 @@ Implemented:
 
 Deferred:
 
-- inbound SMTP ingestion
 - search indexing
 - realtime notifications
 
@@ -40,7 +40,7 @@ Deferred:
 ```text
 crates/core    Shared config, telemetry, auth primitives
 crates/api     HTTP API, Postgres repositories, draft/attachment/send routes
-crates/worker  Outbound email delivery worker (Redis consumer, MIME, SMTP)
+crates/worker  Outbound delivery + inbound ingestion worker (Redis, MIME, SMTP, spamd)
 migrations/    SQL migrations
 ```
 
@@ -71,6 +71,18 @@ The worker binary in [crates/worker/src/main.rs](/C:/Users/ASUS/Documents/work/r
 - for each job: loads email metadata + body, builds a MIME message, submits via SMTP
 - tracks delivery status (`accepted` → `queued` → `sending` → `sent`/`failed`)
 - retries transient failures up to 5 times with requeue
+
+### Inbound Ingestion
+
+The worker also consumes inbound mail from `email_ingest_queue`:
+
+- Postfix delivers local mail via a pipe transport to `rcmail-ingest.sh`
+- the script stores raw email in MinIO and enqueues a lightweight pointer in Redis
+- the worker fetches the raw message, classifies it via SpamAssassin (spamd protocol)
+- parses MIME headers, body, and attachments using `mail-parser`
+- resolves the recipient user and routes to inbox or spam mailbox
+- persists metadata in Postgres, body in MongoDB, attachments in MinIO
+- detects duplicate Message-IDs (soft dedupe: log and skip)
 
 ## Implemented Routes
 
@@ -238,6 +250,6 @@ If Postgres is already running:
 
 ## Notes on Verification
 
-- The verified path today covers auth, mailbox provisioning, draft CRUD, attachment pipeline, and send acceptance with sent-mailbox copy.
+- The verified path today covers auth, mailbox provisioning, draft CRUD, attachment pipeline, send acceptance with sent-mailbox copy, outbound delivery, and inbound ingestion with spam classification.
 - The Compose graph is broader than the implemented backend behavior by design.
 - `sqlx::test` creates temporary databases, so do not run multiple workspace test jobs against the same Postgres instance at the same time.

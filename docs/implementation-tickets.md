@@ -111,7 +111,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
 
 ## Epic E: Inbound Mail and Mailbox Reads
 
-### RCM-009 Inbound Ingestion and Spam Flow ⬜ (next)
+### RCM-009 Inbound Ingestion and Spam Flow ✅
 
 - Goal: ingest local-domain inbound mail into canonical storage.
 - Scope:
@@ -123,7 +123,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
   - inbound mail reaches inbox or spam without Dovecot in the path
   - canonical metadata, body, and attachments are persisted
 
-### RCM-010 Mailbox Retrieval and State Changes
+### RCM-010 Mailbox Retrieval and State Changes ⬜ (next)
 
 - Goal: expose real mailbox behavior over stored messages.
 - Scope:
