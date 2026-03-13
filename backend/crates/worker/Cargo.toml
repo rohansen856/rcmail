@@ -9,7 +9,9 @@ name = "worker"
 path = "src/lib.rs"
 
 [dependencies]
+api = { path = "../api" }
 lettre.workspace = true
+mail-parser.workspace = true
 mongodb.workspace = true
 rcmail-core = { path = "../core" }
 redis.workspace = true
