@@ -37,7 +37,7 @@ impl DeliveryStatus {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct EmailRecord {
     pub id: i64,
     pub user_id: i64,
@@ -52,7 +52,7 @@ pub struct EmailRecord {
     pub delivery_status: DeliveryStatus,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct EmailRecipientRecord {
     pub id: i64,
     pub email_id: i64,
@@ -217,6 +217,417 @@ pub async fn reassign_attachments(
     .execute(pool)
     .await
     .map(|result| result.rows_affected())
+}
+
+// ──── Mailbox listing (cursor-based pagination) ────
+
+/// Summary row for mailbox list view.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct EmailSummary {
+    pub id: i64,
+    pub subject: String,
+    pub sender: String,
+    pub is_read: bool,
+    pub is_starred: bool,
+    pub has_attachment: bool,
+    pub created_at: String,
+}
+
+/// List emails in a mailbox with keyset pagination.
+/// `cursor` is `(created_at, id)` from the previous page's last item.
+pub async fn list_emails_by_mailbox(
+    pool: &PgPool,
+    user_id: i64,
+    mailbox_id: i64,
+    cursor: Option<(String, i64)>,
+    limit: i64,
+) -> Result<Vec<EmailSummary>, sqlx::Error> {
+    let rows: Vec<(i64, String, bool, bool, bool, String, String)> = match cursor {
+        Some((cursor_ts, cursor_id)) => {
+            sqlx::query_as(
+                r#"
+                SELECT e.id, e.subject, e.is_read, e.is_starred, e.has_attachment,
+                       COALESCE((SELECT r.recipient FROM email_recipients r WHERE r.email_id = e.id AND r.recipient_type = 'from' LIMIT 1), '') AS sender,
+                       e.created_at::text
+                FROM emails e
+                WHERE e.user_id = $1 AND e.mailbox_id = $2
+                  AND (e.created_at, e.id) < ($3::timestamptz, $4)
+                ORDER BY e.created_at DESC, e.id DESC
+                LIMIT $5
+                "#,
+            )
+            .bind(user_id)
+            .bind(mailbox_id)
+            .bind(&cursor_ts)
+            .bind(cursor_id)
+            .bind(limit)
+            .fetch_all(pool)
+            .await?
+        }
+        None => {
+            sqlx::query_as(
+                r#"
+                SELECT e.id, e.subject, e.is_read, e.is_starred, e.has_attachment,
+                       COALESCE((SELECT r.recipient FROM email_recipients r WHERE r.email_id = e.id AND r.recipient_type = 'from' LIMIT 1), '') AS sender,
+                       e.created_at::text
+                FROM emails e
+                WHERE e.user_id = $1 AND e.mailbox_id = $2
+                ORDER BY e.created_at DESC, e.id DESC
+                LIMIT $3
+                "#,
+            )
+            .bind(user_id)
+            .bind(mailbox_id)
+            .bind(limit)
+            .fetch_all(pool)
+            .await?
+        }
+    };
+
+    Ok(rows
+        .into_iter()
+        .map(|(id, subject, is_read, is_starred, has_attachment, sender, created_at)| {
+            EmailSummary {
+                id,
+                subject,
+                sender,
+                is_read,
+                is_starred,
+                has_attachment,
+                created_at,
+            }
+        })
+        .collect())
+}
+
+// ──── Mailbox counts (per-mailbox) ────
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct MailboxCounts {
+    pub total: i64,
+    pub unread: i64,
+}
+
+pub async fn mailbox_counts(
+    pool: &PgPool,
+    user_id: i64,
+    mailbox_id: i64,
+) -> Result<MailboxCounts, sqlx::Error> {
+    let (total, unread): (i64, i64) = sqlx::query_as(
+        r#"
+        SELECT
+            COUNT(*)::bigint AS total,
+            COUNT(*) FILTER (WHERE is_read = FALSE)::bigint AS unread
+        FROM emails
+        WHERE user_id = $1 AND mailbox_id = $2
+        "#,
+    )
+    .bind(user_id)
+    .bind(mailbox_id)
+    .fetch_one(pool)
+    .await?;
+
+    Ok(MailboxCounts { total, unread })
+}
+
+// ──── Flag updates ────
+
+pub async fn update_email_flags(
+    pool: &PgPool,
+    user_id: i64,
+    email_id: i64,
+    is_read: Option<bool>,
+    is_starred: Option<bool>,
+) -> Result<bool, sqlx::Error> {
+    // Build dynamic SET clause
+    let mut sets = Vec::new();
+    let mut params_idx = 2u32; // $1=email_id, $2=user_id
+
+    if is_read.is_some() {
+        params_idx += 1;
+        sets.push(format!("is_read = ${params_idx}"));
+    }
+    if is_starred.is_some() {
+        params_idx += 1;
+        sets.push(format!("is_starred = ${params_idx}"));
+    }
+
+    if sets.is_empty() {
+        return Ok(false);
+    }
+
+    let sql = format!(
+        "UPDATE emails SET {} WHERE id = $1 AND user_id = $2",
+        sets.join(", ")
+    );
+
+    let mut query = sqlx::query(&sql).bind(email_id).bind(user_id);
+
+    if let Some(v) = is_read {
+        query = query.bind(v);
+    }
+    if let Some(v) = is_starred {
+        query = query.bind(v);
+    }
+
+    query
+        .execute(pool)
+        .await
+        .map(|r| r.rows_affected() > 0)
+}
+
+// ──── Mailbox moves (trash/spam with provenance) ────
+
+/// Move email to a target mailbox, storing previous_mailbox_id for restore.
+/// previous_mailbox_id is only set on moves TO trash or spam (not on restore).
+pub async fn move_to_mailbox(
+    pool: &PgPool,
+    user_id: i64,
+    email_id: i64,
+    target_mailbox_id: i64,
+    store_provenance: bool,
+) -> Result<bool, sqlx::Error> {
+    if store_provenance {
+        sqlx::query(
+            "UPDATE emails SET previous_mailbox_id = mailbox_id, mailbox_id = $1 WHERE id = $2 AND user_id = $3",
+        )
+        .bind(target_mailbox_id)
+        .bind(email_id)
+        .bind(user_id)
+        .execute(pool)
+        .await
+        .map(|r| r.rows_affected() > 0)
+    } else {
+        // Restore: consume provenance (clear previous_mailbox_id)
+        sqlx::query(
+            "UPDATE emails SET mailbox_id = $1, previous_mailbox_id = NULL WHERE id = $2 AND user_id = $3",
+        )
+        .bind(target_mailbox_id)
+        .bind(email_id)
+        .bind(user_id)
+        .execute(pool)
+        .await
+        .map(|r| r.rows_affected() > 0)
+    }
+}
+
+/// Get previous_mailbox_id for restore operations.
+pub async fn get_previous_mailbox_id(
+    pool: &PgPool,
+    user_id: i64,
+    email_id: i64,
+) -> Result<Option<i64>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT previous_mailbox_id FROM emails WHERE id = $1 AND user_id = $2",
+    )
+    .bind(email_id)
+    .bind(user_id)
+    .fetch_optional(pool)
+    .await
+    .map(|opt| opt.flatten())
+}
+
+// ──── Thread retrieval ────
+
+/// Deterministic thread grouping:
+/// 1. Find the email's References chain root (if References is set)
+/// 2. Fall back to In-Reply-To
+/// 3. Fall back to Message-ID
+/// Returns all emails in the thread, sorted by created_at ASC.
+pub async fn thread_by_email(
+    pool: &PgPool,
+    user_id: i64,
+    email_id: i64,
+) -> Result<Vec<EmailRecord>, sqlx::Error> {
+    // First, get the anchor email
+    let anchor = find_email_by_id(pool, user_id, email_id).await?;
+    let anchor = match anchor {
+        Some(a) => a,
+        None => return Ok(vec![]),
+    };
+
+    // Determine the thread root identifier
+    let thread_root = if !anchor.thread_id.is_empty() {
+        // thread_id can hold the root Message-ID for pre-computed threads
+        anchor.thread_id.clone()
+    } else if !anchor.in_reply_to.is_empty() {
+        anchor.in_reply_to.clone()
+    } else {
+        anchor.message_id.clone()
+    };
+
+    if thread_root.is_empty() {
+        return Ok(vec![anchor]);
+    }
+
+    // Find all messages sharing the same thread root via message_id, in_reply_to, or thread_id
+    let rows: Vec<(i64, i64, i64, String, String, String, String, bool, bool, bool, String)> = sqlx::query_as(
+        r#"
+        SELECT id, user_id, mailbox_id, subject, message_id, in_reply_to, thread_id,
+               has_attachment, is_read, is_starred, delivery_status
+        FROM emails
+        WHERE user_id = $1
+          AND (message_id = $2 OR in_reply_to = $2 OR thread_id = $2
+               OR message_id = $3 OR in_reply_to = $3 OR thread_id = $3)
+        ORDER BY created_at ASC, id ASC
+        "#,
+    )
+    .bind(user_id)
+    .bind(&thread_root)
+    .bind(&anchor.message_id)
+    .fetch_all(pool)
+    .await?;
+
+    Ok(rows.into_iter().map(map_email_record).collect())
+}
+
+// ──── Hard delete ────
+
+/// Hard delete an email. SQL cascades handle recipients, labels, and attachments.
+/// The caller must also clean up the MongoDB body document.
+pub async fn hard_delete_email(
+    pool: &PgPool,
+    user_id: i64,
+    email_id: i64,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query("DELETE FROM emails WHERE id = $1 AND user_id = $2")
+        .bind(email_id)
+        .bind(user_id)
+        .execute(pool)
+        .await
+        .map(|r| r.rows_affected() > 0)
+}
+
+// ──── Label queries ────
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct LabelRecord {
+    pub id: i64,
+    pub user_id: i64,
+    pub name: String,
+    pub color: String,
+}
+
+pub async fn create_label(
+    pool: &PgPool,
+    user_id: i64,
+    name: &str,
+    color: &str,
+) -> Result<LabelRecord, sqlx::Error> {
+    sqlx::query_as::<_, (i64, i64, String, String)>(
+        "INSERT INTO labels (user_id, name, color) VALUES ($1, $2, $3) RETURNING id::bigint, user_id, name, color",
+    )
+    .bind(user_id)
+    .bind(name)
+    .bind(color)
+    .fetch_one(pool)
+    .await
+    .map(|(id, user_id, name, color)| LabelRecord { id, user_id, name, color })
+}
+
+pub async fn list_labels(pool: &PgPool, user_id: i64) -> Result<Vec<LabelRecord>, sqlx::Error> {
+    sqlx::query_as::<_, (i64, i64, String, String)>(
+        "SELECT id::bigint, user_id, name, color FROM labels WHERE user_id = $1 ORDER BY name",
+    )
+    .bind(user_id)
+    .fetch_all(pool)
+    .await
+    .map(|rows| {
+        rows.into_iter()
+            .map(|(id, user_id, name, color)| LabelRecord { id, user_id, name, color })
+            .collect()
+    })
+}
+
+pub async fn delete_label(pool: &PgPool, user_id: i64, label_id: i64) -> Result<bool, sqlx::Error> {
+    sqlx::query("DELETE FROM labels WHERE id = $1 AND user_id = $2")
+        .bind(label_id)
+        .bind(user_id)
+        .execute(pool)
+        .await
+        .map(|r| r.rows_affected() > 0)
+}
+
+/// Assign a label to an email. Checks both email and label ownership.
+pub async fn assign_label(
+    pool: &PgPool,
+    user_id: i64,
+    email_id: i64,
+    label_id: i64,
+) -> Result<bool, sqlx::Error> {
+    // Verify both belong to user in a single query
+    let valid: Option<(i64,)> = sqlx::query_as(
+        r#"
+        SELECT 1::bigint FROM emails e
+        JOIN labels l ON l.id = $3 AND l.user_id = $2
+        WHERE e.id = $1 AND e.user_id = $2
+        "#,
+    )
+    .bind(email_id)
+    .bind(user_id)
+    .bind(label_id)
+    .fetch_optional(pool)
+    .await?;
+
+    if valid.is_none() {
+        return Ok(false);
+    }
+
+    sqlx::query(
+        "INSERT INTO email_labels (email_id, label_id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    )
+    .bind(email_id)
+    .bind(label_id)
+    .execute(pool)
+    .await
+    .map(|_| true)
+}
+
+pub async fn remove_label(
+    pool: &PgPool,
+    user_id: i64,
+    email_id: i64,
+    label_id: i64,
+) -> Result<bool, sqlx::Error> {
+    // Verify ownership then delete
+    let result = sqlx::query(
+        r#"
+        DELETE FROM email_labels
+        WHERE email_id = $1 AND label_id = $2
+          AND EXISTS (SELECT 1 FROM emails WHERE id = $1 AND user_id = $3)
+          AND EXISTS (SELECT 1 FROM labels WHERE id = $2 AND user_id = $3)
+        "#,
+    )
+    .bind(email_id)
+    .bind(label_id)
+    .bind(user_id)
+    .execute(pool)
+    .await?;
+
+    Ok(result.rows_affected() > 0)
+}
+
+pub async fn list_email_labels(
+    pool: &PgPool,
+    email_id: i64,
+) -> Result<Vec<LabelRecord>, sqlx::Error> {
+    sqlx::query_as::<_, (i64, i64, String, String)>(
+        r#"
+        SELECT l.id::bigint, l.user_id, l.name, l.color
+        FROM labels l
+        JOIN email_labels el ON el.label_id = l.id
+        WHERE el.email_id = $1
+        ORDER BY l.name
+        "#,
+    )
+    .bind(email_id)
+    .fetch_all(pool)
+    .await
+    .map(|rows| {
+        rows.into_iter()
+            .map(|(id, user_id, name, color)| LabelRecord { id, user_id, name, color })
+            .collect()
+    })
 }
 
 fn map_email_record(
