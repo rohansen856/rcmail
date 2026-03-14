@@ -123,7 +123,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
   - inbound mail reaches inbox or spam without Dovecot in the path
   - canonical metadata, body, and attachments are persisted
 
-### RCM-010 Mailbox Retrieval and State Changes ⬜ (next)
+### RCM-010 Mailbox Retrieval and State Changes ✅
 
 - Goal: expose real mailbox behavior over stored messages.
 - Scope:
@@ -137,7 +137,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
 
 ## Epic F: Derived Views and UX Integration
 
-### RCM-011 Search and Notification Workers
+### RCM-011 Search and Notification Workers ⬜ (next)
 
 - Goal: build asynchronous read models on top of canonical mail storage.
 - Scope:

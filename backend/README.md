@@ -17,6 +17,9 @@ Implemented:
   - draft storage and draft CRUD routes
   - attachment upload, download, and delete routes
   - send acceptance route with sent-mailbox copy and Redis queue enqueue
+  - mailbox retrieval (pagination, counts)
+  - email details, threads, and state transitions (read/star/trash/spam)
+  - custom label management
 - `worker`
   - Redis consumer for outbound email delivery
   - MIME assembly and SMTP submission to Postfix
@@ -29,6 +32,7 @@ Implemented:
   - `drafts`
   - `attachments`
   - `emails` and `email_recipients`
+  - `labels` and `email_labels`
 
 Deferred:
 
@@ -154,6 +158,41 @@ Current send behavior:
 - enqueues an outbound delivery job via the send queue abstraction
 - runtime will use a Redis-backed queue; tests use an in-memory queue
 
+### Mailboxes & Emails
+
+- `GET /mailboxes/{name}/emails`
+- `GET /mailboxes/{name}/counts`
+- `GET /emails/{id}`
+- `GET /emails/{id}/thread`
+- `PATCH /emails/{id}`
+- `POST /emails/{id}/trash`
+- `POST /emails/{id}/restore`
+- `POST /emails/{id}/spam`
+- `POST /emails/{id}/unspam`
+- `DELETE /emails/{id}`
+
+Current mailbox/email behavior:
+
+- lists return paginated email lists sorted by latest incoming
+- mailbox counts return total and unread email counters
+- email bodies are fetched from MongoDB upon retrieval
+- thread fetching aggregates emails by `Message-ID`, `In-Reply-To`, and `References` headers
+- state transitions apply folder movement (trash, spam) and read/unread flags
+- hard delete performs cascade deletes on SQL metadata and drops MongoDB body content
+
+### Labels
+
+- `POST /labels`
+- `GET /labels`
+- `DELETE /labels/{id}`
+- `POST /emails/{email_id}/labels/{label_id}`
+- `DELETE /emails/{email_id}/labels/{label_id}`
+
+Current label behavior:
+
+- labels are custom, user-defined entities with colors
+- assignment applies exclusively to the user's own emails
+
 ## Storage Split
 
 - Postgres:
@@ -163,6 +202,7 @@ Current send behavior:
   - draft metadata
   - attachment metadata
   - email metadata and recipients
+  - labels and email-to-label mappings
 - MongoDB:
   - draft bodies at runtime
   - email bodies (copied from drafts on send)
@@ -183,6 +223,9 @@ Key files:
 - [crates/api/src/attachments.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/attachments.rs)
 - [crates/api/src/attachment_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/attachment_routes.rs)
 - [crates/api/src/emails.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/emails.rs)
+- [crates/api/src/email_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/email_routes.rs)
+- [crates/api/src/mailbox_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/mailbox_routes.rs)
+- [crates/api/src/label_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/label_routes.rs)
 - [crates/api/src/send_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/send_routes.rs)
 - [crates/api/src/queue.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/queue.rs)
 
@@ -250,6 +293,6 @@ If Postgres is already running:
 
 ## Notes on Verification
 
-- The verified path today covers auth, mailbox provisioning, draft CRUD, attachment pipeline, send acceptance with sent-mailbox copy, outbound delivery, and inbound ingestion with spam classification.
+- The verified path covers auth, mailbox provisioning, draft CRUD, attachment pipeline, send acceptance with sent-mailbox copy, outbound delivery, inbound ingestion with spam classification, mailbox retrieval, threads, state transitions, and custom labels.
 - The Compose graph is broader than the implemented backend behavior by design.
 - `sqlx::test` creates temporary databases, so do not run multiple workspace test jobs against the same Postgres instance at the same time.
