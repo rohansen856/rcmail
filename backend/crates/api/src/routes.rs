@@ -24,6 +24,9 @@ pub fn configure(cfg: &mut web::ServiceConfig) {
         .configure(crate::attachment_routes::configure)
         .configure(crate::draft_routes::configure)
         .configure(crate::send_routes::configure)
+        .configure(crate::email_routes::configure)
+        .configure(crate::mailbox_routes::configure)
+        .configure(crate::label_routes::configure)
         .configure(crate::auth::configure);
 }
 
