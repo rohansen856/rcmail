@@ -1,0 +1,52 @@
+site_name: RCMail Documentation
+site_description: Documentation for the RCMail project, covering architecture, setup, APIs, and integrations.
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - toc.integrate
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+nav:
+  - Welcome: index.md
+  - User Guide: user-guide.md
+  - Setup Instructions: setup-instructions.md
+  - System Architecture: architecture.md
+  - API Design: api-design.md
+  - 🤝 Third-Party Integrations: integrations.md
+  - 🛠️ Guidelines: guidelines.md
+  - 🗺️ Implementation Tickets: implementation-tickets.md
+  - 🏛️ Architecture Decisions (ADRs):
+      - ADR Index: adr/README.md
+      - '0001: Rust Workspace Topology': adr/0001-rust-workspace-topology.md
+      - '0002: Storage True Source': adr/0002-application-storage-source-of-truth.md
+      - '0003: Single Domain MVP': adr/0003-single-domain-web-only-mvp.md
+      - '0004: Sent Mail Visibility': adr/0004-local-delivery-and-immediate-sent-visibility.md
+      - '0005: Server-backed Drafts': adr/0005-server-backed-drafts-with-autosave.md
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.tabbed:
+      alternate_style: true
+  - toc:
+      permalink: true
