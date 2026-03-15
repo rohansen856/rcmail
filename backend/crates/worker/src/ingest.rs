@@ -5,15 +5,18 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tracing::{error, info, warn};
 
-use rcmail_core::queue::{IngestJob, INGEST_QUEUE_KEY};
+use rcmail_core::queue::{IngestJob, IndexJob, IndexAction, INGEST_QUEUE_KEY, INDEX_QUEUE_KEY};
+use rcmail_core::queue::{NotificationEvent, EventType};
 
 use crate::mime_parser;
 use crate::spam;
+use crate::notifier;
 
 /// Context shared across ingest attempts.
 pub struct IngestContext {
     pub pool: PgPool,
     pub mongo: Database,
+    pub redis_client: redis::Client,
     pub attachment_store: api::attachments::InMemoryAttachmentObjectStore,
     pub mail_domain: String,
     pub spamc_host: String,
@@ -150,6 +153,7 @@ async fn process_ingest(ctx: &IngestContext, job: &IngestJob) -> Result<(), Stri
 
     // 7. Insert email record
     let has_attachment = !parsed.attachments.is_empty();
+    let subject_for_notification = parsed.subject.clone();
     let message_id_display = if parsed.message_id.is_empty() {
         format!("<generated-{}@{}>", uuid::Uuid::new_v4(), ctx.mail_domain)
     } else {
@@ -237,6 +241,47 @@ async fn process_ingest(ctx: &IngestContext, job: &IngestJob) -> Result<(), Stri
         attachments = parsed.attachments.len(),
         "inbound email ingested successfully"
     );
+
+    // ---- After-commit: enqueue index job and publish notification ----
+    // All DB writes above have committed. Now emit derived events.
+
+    // Enqueue index job (best-effort — failure here does not break ingestion)
+    let index_job = IndexJob {
+        email_id: email.id,
+        user_id,
+        action: IndexAction::Upsert,
+    };
+    if let Ok(payload) = serde_json::to_string(&index_job) {
+        let enqueue_result: Result<(), String> = async {
+            let mut conn = ctx.redis_client
+                .get_multiplexed_async_connection()
+                .await
+                .map_err(|e| format!("redis connection failed: {e}"))?;
+            redis::cmd("LPUSH")
+                .arg(INDEX_QUEUE_KEY)
+                .arg(&payload)
+                .query_async::<i64>(&mut conn)
+                .await
+                .map_err(|e| format!("redis lpush failed: {e}"))?;
+            Ok(())
+        }.await;
+        if let Err(e) = enqueue_result {
+            error!(error = %e, "failed to enqueue index job (non-fatal)");
+        }
+    }
+
+    // Publish notification event (best-effort, ephemeral)
+    let mailbox_name = if spam_result.is_spam { "spam" } else { "inbox" };
+    let event = NotificationEvent {
+        user_id,
+        event_type: EventType::NewMail,
+        payload: serde_json::json!({
+            "email_id": email.id,
+            "mailbox": mailbox_name,
+            "subject": subject_for_notification,
+        }),
+    };
+    notifier::publish_event(&ctx.redis_client, &event).await;
 
     Ok(())
 }
