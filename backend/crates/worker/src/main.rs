@@ -3,6 +3,7 @@ use sqlx::postgres::PgPoolOptions;
 use tracing::{error, info};
 
 use worker::delivery::DeliveryContext;
+use worker::indexer::IndexerContext;
 use worker::ingest::IngestContext;
 use worker::smtp::SmtpSender;
 
@@ -18,6 +19,7 @@ async fn main() {
         smtp_port = config.smtp_port,
         spamc_host = %config.spamc_host,
         spamc_port = config.spamc_port,
+        es_url = %config.elasticsearch_url,
         environment = %config.app_env,
         "starting rcmail worker"
     );
@@ -58,13 +60,23 @@ async fn main() {
     let ingest_ctx = IngestContext {
         pool: pool.clone(),
         mongo: mongo.clone(),
+        redis_client: redis.clone(),
         attachment_store: api::attachments::InMemoryAttachmentObjectStore::default(),
         mail_domain: config.mail_domain.clone(),
         spamc_host: config.spamc_host.clone(),
         spamc_port: config.spamc_port,
     };
 
-    info!("worker ready, entering dual consumer loop");
+    let index_ctx = IndexerContext {
+        pool: pool.clone(),
+        mongo: mongo.clone(),
+        es_url: config.elasticsearch_url.clone(),
+    };
+
+    // Ensure ES index exists (idempotent, best-effort)
+    worker::indexer::ensure_index(&config.elasticsearch_url).await;
+
+    info!("worker ready, entering triple consumer loop");
 
     loop {
         tokio::select! {
@@ -88,6 +100,17 @@ async fn main() {
                     }
                 }
             }
+            result = worker::indexer::poll_once(&redis, &index_ctx) => {
+                match result {
+                    Ok(true) => {}
+                    Ok(false) => {}
+                    Err(e) => {
+                        error!(queue = "index", error = %e, "consumer error");
+                        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                    }
+                }
+            }
         }
     }
 }
+
