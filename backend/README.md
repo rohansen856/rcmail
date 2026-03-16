@@ -20,6 +20,7 @@ Implemented:
   - mailbox retrieval (pagination, counts)
   - email details, threads, and state transitions (read/star/trash/spam)
   - custom label management
+  - search (Elasticsearch-powered full-text search)
 - `worker`
   - Redis consumer for outbound email delivery
   - MIME assembly and SMTP submission to Postfix
@@ -31,20 +32,19 @@ Implemented:
   - `refresh_sessions`
   - `drafts`
   - `attachments`
-  - `emails` and `email_recipients`
-  - `labels` and `email_labels`
+  - email metadata and recipients
+  - labels and email-to-label mappings
 
 Deferred:
 
-- search indexing
-- realtime notifications
+- realtime push gateway (websocket connections to the frontend)
 
 ## Crates
 
 ```text
-crates/core    Shared config, telemetry, auth primitives
-crates/api     HTTP API, Postgres repositories, draft/attachment/send routes
-crates/worker  Outbound delivery + inbound ingestion worker (Redis, MIME, SMTP, spamd)
+crates/core    Shared config, telemetry, auth primitives, queue structs
+crates/api     HTTP API, Postgres repositories, draft/attachment/send/search routes
+crates/worker  Outbound delivery, inbound ingestion, search indexing (Redis, MIME, SMTP, spamd, ES)
 migrations/    SQL migrations
 ```
 
@@ -52,7 +52,7 @@ migrations/    SQL migrations
 
 ### API
 
-The API binary in [crates/api/src/main.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/main.rs):
+The API binary in [crates/api/src/main.rs](./crates/api/src/main.rs):
 
 - loads environment config
 - connects to Postgres
@@ -67,7 +67,7 @@ Readiness currently requires:
 
 ### Worker
 
-The worker binary in [crates/worker/src/main.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/worker/src/main.rs):
+The worker binary in [crates/worker/src/main.rs](./crates/worker/src/main.rs):
 
 - connects to Postgres, MongoDB, Redis, and Postfix (SMTP)
 - runs migrations
@@ -86,7 +86,15 @@ The worker also consumes inbound mail from `email_ingest_queue`:
 - parses MIME headers, body, and attachments using `mail-parser`
 - resolves the recipient user and routes to inbox or spam mailbox
 - persists metadata in Postgres, body in MongoDB, attachments in MinIO
-- detects duplicate Message-IDs (soft dedupe: log and skip)
+
+### Search Indexing & Notifications
+
+The worker also consumes indexing jobs from `email_index_queue`:
+
+- after a successful DB commit for ingestion or state changes, the API/worker enqueues an `IndexAction` (Upsert/Delete)
+- the worker builds an enriched document from Postgres/MongoDB and `PUT`s it to Elasticsearch
+- temporary ES failures are retried with exponential backoff
+- `NotificationEvent`s are published published to user-specific Redis pub/sub channels
 
 ## Implemented Routes
 
@@ -170,6 +178,7 @@ Current send behavior:
 - `POST /emails/{id}/spam`
 - `POST /emails/{id}/unspam`
 - `DELETE /emails/{id}`
+- `GET /search`
 
 Current mailbox/email behavior:
 
@@ -179,6 +188,7 @@ Current mailbox/email behavior:
 - thread fetching aggregates emails by `Message-ID`, `In-Reply-To`, and `References` headers
 - state transitions apply folder movement (trash, spam) and read/unread flags
 - hard delete performs cascade deletes on SQL metadata and drops MongoDB body content
+- search queries Elasticsearch (degrades gracefully if unavailable) and filters by folder/flags
 
 ### Labels
 
@@ -213,21 +223,21 @@ Current label behavior:
 
 Key files:
 
-- [migrations/0001_init.sql](/C:/Users/ASUS/Documents/work/rcmail/backend/migrations/0001_init.sql)
-- [migrations/0002_drafts.sql](/C:/Users/ASUS/Documents/work/rcmail/backend/migrations/0002_drafts.sql)
-- [migrations/0003_attachments.sql](/C:/Users/ASUS/Documents/work/rcmail/backend/migrations/0003_attachments.sql)
-- [migrations/0004_emails.sql](/C:/Users/ASUS/Documents/work/rcmail/backend/migrations/0004_emails.sql)
-- [crates/api/src/auth.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/auth.rs)
-- [crates/api/src/drafts.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/drafts.rs)
-- [crates/api/src/draft_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/draft_routes.rs)
-- [crates/api/src/attachments.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/attachments.rs)
-- [crates/api/src/attachment_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/attachment_routes.rs)
-- [crates/api/src/emails.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/emails.rs)
-- [crates/api/src/email_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/email_routes.rs)
-- [crates/api/src/mailbox_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/mailbox_routes.rs)
-- [crates/api/src/label_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/label_routes.rs)
-- [crates/api/src/send_routes.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/send_routes.rs)
-- [crates/api/src/queue.rs](/C:/Users/ASUS/Documents/work/rcmail/backend/crates/api/src/queue.rs)
+- [migrations/0001_init.sql](./migrations/0001_init.sql)
+- [migrations/0002_drafts.sql](./migrations/0002_drafts.sql)
+- [migrations/0003_attachments.sql](./migrations/0003_attachments.sql)
+- [migrations/0004_emails.sql](./migrations/0004_emails.sql)
+- [crates/api/src/auth.rs](./crates/api/src/auth.rs)
+- [crates/api/src/drafts.rs](./crates/api/src/drafts.rs)
+- [crates/api/src/draft_routes.rs](./crates/api/src/draft_routes.rs)
+- [crates/api/src/attachments.rs](./crates/api/src/attachments.rs)
+- [crates/api/src/attachment_routes.rs](./crates/api/src/attachment_routes.rs)
+- [crates/api/src/emails.rs](./crates/api/src/emails.rs)
+- [crates/api/src/email_routes.rs](./crates/api/src/email_routes.rs)
+- [crates/api/src/mailbox_routes.rs](./crates/api/src/mailbox_routes.rs)
+- [crates/api/src/label_routes.rs](./crates/api/src/label_routes.rs)
+- [crates/api/src/send_routes.rs](./crates/api/src/send_routes.rs)
+- [crates/api/src/queue.rs](./crates/api/src/queue.rs)
 
 ## Quick Setup
 
@@ -271,7 +281,7 @@ cargo test --workspace
 
 ## Verification Guide
 
-The repo-level verifier is [../scripts/smoke.sh](/C:/Users/ASUS/Documents/work/rcmail/scripts/smoke.sh).
+The repo-level verifier is [../scripts/smoke.sh](../scripts/smoke.sh).
 
 It currently checks:
 

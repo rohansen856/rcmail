@@ -37,7 +37,13 @@ Endpoints designed to list received or sent items.
 - `GET /mailboxes/{name}/counts`:
   Returns lightweight counters: `{ "total": X, "unread": Y }`.
 
-## 5. Email Detail & Threads
+## 5. Search
+Full-text search powered by Elasticsearch. Queries are scoped strictly to the authenticated user.
+
+- `GET /search?q={query}&mailbox={name}&has_attachment={bool}&from={addr}&limit={number}&offset={number}`:
+  Returns a `{ "results": [...EmailRecord], "total": X }` payload. If Elasticsearch is temporarily unavailable, returns `503 Service Unavailable` rather than crashing, ensuring graceful degradation.
+
+## 6. Email Detail & Threads
 Endpoints used to view individual messages or trace conversation threads.
 
 - `GET /emails/{id}`:
@@ -49,7 +55,7 @@ Endpoints used to view individual messages or trace conversation threads.
 - `GET /emails/{id}/thread`:
   Groups multiple `EmailRecord`s together into a conversation thread by matching the RFC headers `Message-ID`, `In-Reply-To`, and `References`.
 
-## 6. Draft Creation & Sending
+## 7. Draft Creation & Sending
 Emails begin their lifecycle as drafts. Drafts support granular partial updates to allow client autosave without overwhelming the network.
 
 - `POST /drafts`: Initializes an empty draft.
@@ -63,7 +69,7 @@ Emails begin their lifecycle as drafts. Drafts support granular partial updates 
   The primary transition endpoint. Validates that the draft has a recipient and subject.
   Moves the entity logically to the `Sent` mailbox, drops the Draft references, and enqueues a background delivery Job in Redis. Returns a success status synchronously without waiting for SMTP communication.
 
-## 7. Email State & Lifecycle
+## 8. Email State & Lifecycle
 Operations to classify, categorize, or delete strictly received/sent emails (not drafts).
 
 - `PATCH /emails/{id}`: Accepts partial updates for boolean flags like `is_read` and `is_starred`.
@@ -73,7 +79,7 @@ Operations to classify, categorize, or delete strictly received/sent emails (not
 - `POST /emails/{id}/unspam`: Re-categorizes false-positives and returns them to the `inbox`.
 - `DELETE /emails/{id}`: **Hard Delete.** Unrecoverable deletion cascading through PostgreSQL, deleting content from MongoDB, and purging attachments.
 
-## 8. Attachments
+## 9. Attachments
 Endpoints strictly dealing with file uploads natively hosted in MinIO.
 
 - `POST /drafts/{draft_id}/attachments`: Uploads multipart-form data strictly connected to a specific draft.
@@ -81,7 +87,7 @@ Endpoints strictly dealing with file uploads natively hosted in MinIO.
 - `GET /attachments/{attachment_id}`: Triggers a direct download stream of the binary contents of the attachment from MinIO to the user.
 - `DELETE /attachments/{attachment_id}`: Removes the attachment from the server.
 
-## 9. Labels
+## 10. Labels
 User-generated custom categorization (e.g. "Work", "Urgent").
 
 - `POST /labels`: Creates a new global label definition with a custom hexadecimal `color`.

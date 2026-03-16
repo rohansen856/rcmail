@@ -35,11 +35,11 @@ scripts/   Cross-platform verification helpers
 
 ## Start Here
 
-- Backend setup and verification: [backend/README.md](/C:/Users/ASUS/Documents/work/rcmail/backend/README.md)
-- Product plan: [PLAN.md](/C:/Users/ASUS/Documents/work/rcmail/PLAN.md)
-- Execution roadmap: [roadmap.md](/C:/Users/ASUS/Documents/work/rcmail/roadmap.md)
-- Implementation backlog: [docs/implementation-tickets.md](/C:/Users/ASUS/Documents/work/rcmail/docs/implementation-tickets.md)
-- ADR index: [docs/adr/README.md](/C:/Users/ASUS/Documents/work/rcmail/docs/adr/README.md)
+- Backend setup and verification: [backend/README.md](./backend/README.md)
+- Product plan: [PLAN.md](./PLAN.md)
+- Execution roadmap: [roadmap.md](./roadmap.md)
+- Implementation backlog: [docs/implementation-tickets.md](./docs/implementation-tickets.md)
+- ADR index: [docs/adr/README.md](./docs/adr/README.md)
 
 ## Current Focus
 

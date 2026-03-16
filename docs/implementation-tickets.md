@@ -137,7 +137,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
 
 ## Epic F: Derived Views and UX Integration
 
-### RCM-011 Search and Notification Workers ⬜ (next)
+### RCM-011 Search and Notification Workers ✅
 
 - Goal: build asynchronous read models on top of canonical mail storage.
 - Scope:
@@ -149,7 +149,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
   - search is eventually consistent and usable
   - realtime events never become the source of truth
 
-### RCM-012 Web Client Foundation
+### RCM-012 Web Client Foundation ⬜ (next)
 
 - Goal: start the Next.js application only after backend contracts are stable.
 - Scope:

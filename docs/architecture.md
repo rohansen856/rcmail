@@ -76,8 +76,8 @@ RCMail relies on Redis for high-throughput, asynchronous communication between t
 - **Queues**: `email_send_queue`, `email_ingest_queue`.
 - **Pub/Sub**: Used for real-time websocket pushes to notify frontend clients of new emails without polling.
 
-### 2.7 Search Engine (Elasticsearch) *Deferred*
-Elasticsearch is designed to act as an eventually consistent secondary read model. The ingest worker will forward persisted emails to Elasticsearch to enable lightning-fast, full-text search across massive mailboxes.
+### 2.7 Search Engine (Elasticsearch)
+Elasticsearch acts as an eventually consistent secondary read model. The ingest worker forwards persisted emails to Elasticsearch to enable lightning-fast, full-text search across massive mailboxes. If Elasticsearch goes down, the system degrades gracefully without breaking core mailbox functionality.
 
 ## 3. Core Data Flows
 
@@ -96,7 +96,7 @@ Elasticsearch is designed to act as an eventually consistent secondary read mode
 4. The **Worker** picks up the Job, streams the raw payload from MinIO, and queries **SpamAssassin** for a threat score.
 5. The Worker parses the MIME tree, extracts headers, attachments, and text/html boundaries.
 6. The Worker persists metadata to **Postgres** (Inbox or Spam mailbox), bodies to **Mongo**, and attachments to **MinIO**.
-7. (Optional future step) The Worker emits an index event to Elasticsearch and a Pub/Sub notification to the client.
+7. The API/Worker enqueues an `IndexJob` and publishes a `NotificationEvent` to **Redis**, triggering Elasticsearch ingestion and real-time client updates.
 
 ## 4. Design Principles
 - **Async First**: No HTTP request should intentionally block on SMTP handshakes, MIME assembly, or deep text analysis.

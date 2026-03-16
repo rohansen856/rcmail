@@ -46,9 +46,9 @@ SpamAssassin represents our **Security and Ingestion Filter**.
 - **Integration**: Integrated exclusively via the `spamd` protocol locally on port `783`. The Rust Worker reads the inbound payload streamed from MinIO and passes it chunk-by-chunk to SpamAssassin. SpamAssassin replies with a score integer and matching heuristic rules.
 - **Why?**: Industry standard anti-spam system with constantly updating rulesets without requiring external SaaS API keys for MVP.
 
-## 7. Elasticsearch (Deferred Architecture)
-Elasticsearch will be standard for **Index Querying**.
+## 7. Elasticsearch
+Elasticsearch is standard for **Index Querying**.
 
 - **Purpose**: Enables search querying over potentially millions of emails spanning arbitrary strings across headers, tags, plain text, and HTML variants within ~1 second flat.
-- **Integration**: To be wired up through Redis via an indexing queue. When the Worker finishes writing an Email metadata record to Postgres, it triggers a background index update matching the UUID to Elastic indices.
+- **Integration**: Wired up through Redis via the `email_index_queue`. When the API or Worker finishes writing an Email metadata record to Postgres, it triggers a background index update mapping the ID to the Elasticsearch `emails` index.
 - **Why?**: Raw full-text fuzzy queries over distributed strings are incredibly poor performing inside MongoDB or Postgres at web scale.
