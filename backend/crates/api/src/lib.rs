@@ -13,6 +13,8 @@ pub mod minio;
 pub mod mongo;
 pub mod queue;
 pub mod routes;
+pub mod search;
+pub mod search_routes;
 pub mod send_routes;
 
 pub use app::{app_config, AppState};

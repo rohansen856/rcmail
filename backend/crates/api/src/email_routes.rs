@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use crate::app::AppState;
 use crate::auth::{access_user_id, internal_error, json_error};
 use crate::emails;
+use rcmail_core::queue::{IndexAction, IndexJob};
 
 pub fn configure(cfg: &mut web::ServiceConfig) {
     cfg.service(get_email)
@@ -130,7 +131,14 @@ async fn patch_email(
     };
 
     match emails::update_email_flags(pool, user_id, path.id, body.is_read, body.is_starred).await {
-        Ok(true) => HttpResponse::Ok().json(serde_json::json!({"updated": true})),
+        Ok(true) => {
+            let _ = state.index_queue.enqueue(IndexJob {
+                email_id: path.id,
+                user_id,
+                action: IndexAction::Upsert,
+            }).await;
+            HttpResponse::Ok().json(serde_json::json!({"updated": true}))
+        }
         Ok(false) => json_error(HttpResponse::NotFound(), "email not found or no changes"),
         Err(e) => internal_error(&e.to_string()),
     }
@@ -157,7 +165,14 @@ async fn trash_email(
     };
 
     match emails::move_to_mailbox(pool, user_id, path.id, trash_id, true).await {
-        Ok(true) => HttpResponse::Ok().json(serde_json::json!({"moved": "trash"})),
+        Ok(true) => {
+            let _ = state.index_queue.enqueue(IndexJob {
+                email_id: path.id,
+                user_id,
+                action: IndexAction::Upsert,
+            }).await;
+            HttpResponse::Ok().json(serde_json::json!({"moved": "trash"}))
+        }
         Ok(false) => json_error(HttpResponse::NotFound(), "email not found"),
         Err(e) => internal_error(&e.to_string()),
     }
@@ -187,7 +202,14 @@ async fn restore_email(
     };
 
     match emails::move_to_mailbox(pool, user_id, path.id, target, false).await {
-        Ok(true) => HttpResponse::Ok().json(serde_json::json!({"restored": true})),
+        Ok(true) => {
+            let _ = state.index_queue.enqueue(IndexJob {
+                email_id: path.id,
+                user_id,
+                action: IndexAction::Upsert,
+            }).await;
+            HttpResponse::Ok().json(serde_json::json!({"restored": true}))
+        }
         Ok(false) => json_error(HttpResponse::NotFound(), "email not found"),
         Err(e) => internal_error(&e.to_string()),
     }
@@ -214,7 +236,14 @@ async fn spam_email(
     };
 
     match emails::move_to_mailbox(pool, user_id, path.id, spam_id, true).await {
-        Ok(true) => HttpResponse::Ok().json(serde_json::json!({"moved": "spam"})),
+        Ok(true) => {
+            let _ = state.index_queue.enqueue(IndexJob {
+                email_id: path.id,
+                user_id,
+                action: IndexAction::Upsert,
+            }).await;
+            HttpResponse::Ok().json(serde_json::json!({"moved": "spam"}))
+        }
         Ok(false) => json_error(HttpResponse::NotFound(), "email not found"),
         Err(e) => internal_error(&e.to_string()),
     }
@@ -244,7 +273,14 @@ async fn unspam_email(
     };
 
     match emails::move_to_mailbox(pool, user_id, path.id, target, false).await {
-        Ok(true) => HttpResponse::Ok().json(serde_json::json!({"moved": "inbox"})),
+        Ok(true) => {
+            let _ = state.index_queue.enqueue(IndexJob {
+                email_id: path.id,
+                user_id,
+                action: IndexAction::Upsert,
+            }).await;
+            HttpResponse::Ok().json(serde_json::json!({"moved": "inbox"}))
+        }
         Ok(false) => json_error(HttpResponse::NotFound(), "email not found"),
         Err(e) => internal_error(&e.to_string()),
     }
@@ -274,7 +310,14 @@ async fn delete_email(
     }
 
     match emails::hard_delete_email(pool, user_id, path.id).await {
-        Ok(true) => HttpResponse::Ok().json(serde_json::json!({"deleted": true})),
+        Ok(true) => {
+            let _ = state.index_queue.enqueue(IndexJob {
+                email_id: path.id,
+                user_id,
+                action: IndexAction::Delete,
+            }).await;
+            HttpResponse::Ok().json(serde_json::json!({"deleted": true}))
+        }
         Ok(false) => json_error(HttpResponse::NotFound(), "email not found"),
         Err(e) => internal_error(&e.to_string()),
     }
