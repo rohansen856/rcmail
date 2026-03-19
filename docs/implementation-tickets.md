@@ -149,7 +149,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
   - search is eventually consistent and usable
   - realtime events never become the source of truth
 
-### RCM-012 Web Client Foundation ⬜ (next)
+### RCM-012 Web Client Foundation ✅
 
 - Goal: start the Next.js application only after backend contracts are stable.
 - Scope:
@@ -160,7 +160,7 @@ This backlog turns the roadmap into execution-sized work items. IDs are ordered 
 - Acceptance:
   - the browser can complete login, draft, send, receive, search, and mailbox actions against the real backend
 
-## Epic G: Hardening
+## Epic G: Hardening ⬜ (next)
 
 ### RCM-013 Operations and Abuse Controls
 

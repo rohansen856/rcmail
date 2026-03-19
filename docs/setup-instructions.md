@@ -7,8 +7,9 @@ Ready to start developing or running RCMail locally? This guide explains how to 
 Ensure you have the following installed on your host machine:
 
 1. **Rust Toolchain**: Install `rustup` via [rustup.rs](https://rustup.rs). Ensure you are running a recent version of Rust (`1.70.0` or higher).
-2. **Docker Desktop & Docker Compose**: Used to run isolation-friendly databases and external services locally.
-3. **Git Bash / POSIX Shell**: Useful for running `.sh` scripts if you are on Windows.
+2. **Node.js**: Install Node.js `v20+` or newer to build the Next.js frontend.
+3. **Docker Desktop & Docker Compose**: Used to run isolation-friendly databases and external services locally.
+4. **Git Bash / POSIX Shell**: Useful for running `.sh` scripts if you are on Windows.
 
 ## 1. Environment Configuration
 
@@ -45,12 +46,12 @@ set SPAMC_HOST=localhost
 
 ## 2. Bootstrapping Local Infrastructure
 
-Rather than installing MongoDB, PostgreSQL, MinIO, Redis, Postfix, and SpamAssassin natively, RCMail relies on `docker-compose`.
+Rather than installing dependencies (MongoDB, PostgreSQL, Redis, MinIO, Postfix, SpamAssassin, Elasticsearch) natively, RCMail relies on `docker-compose`.
 
 From the project root, launch the required services in background mode:
 
 ```bash
-docker compose up -d postgres mongodb redis minio postfix spamassassin
+docker compose up -d postgres mongodb redis minio postfix spamassassin elasticsearch
 ```
 
 Verify that the services are healthy:
@@ -86,7 +87,24 @@ cd backend
 cargo run --bin worker
 ```
 
-## 4. Running the Test Suite
+## 4. Starting the Frontend Web Client
+
+RCMail includes a Next.js 16 frontend application located in the `frontend` directory.
+
+1. Initialize the environment:
+```bash
+cd frontend
+cp .env.example .env
+```
+2. Install dependencies and start the development server:
+```bash
+npm install
+npm run dev
+```
+
+The frontend will be available at `http://localhost:3000` and proxy requests to your Rust backend.
+
+## 5. Running the Test Suite
 
 RCMail runs heavily automated unit, integration, and architecture mock tests.
 
@@ -100,7 +118,7 @@ cargo test --workspace -- --test-threads=1
 
 *Note on `--test-threads=1`: Due to `sqlx::test` provisioning schemas dynamically against the same Docker Postgres instance, concurrent multi-threaded execution can randomly crash missing table drops. Run tests synchronously.*
 
-## 5. Development Utilities
+## 6. Development Utilities
 
 - **Scripts**: A pre-bundled `smoke.sh` script is available to run all checks seamlessly.
 ```bash
