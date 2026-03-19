@@ -1,4 +1,4 @@
-/.env
+.env
 /backend/target/
 /frontend/.next/
 /frontend/node_modules/
@@ -10,3 +10,5 @@ Thumbs.db
 .DS_Store
 
 site/
+
+Cargo.lock
